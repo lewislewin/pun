@@ -45,7 +45,12 @@ struct Contexts<'s> {
 impl Contexts<'_> {
     fn allow(&mut self, e: &Expression) {
         let e = unparen(e);
-        if !matches!(e, Expression::ArrayAppend(_)) {
+        // PHPStan rewrites `?->` into a new `->` fetch that its isset/`??`/empty() context does not mark, so an
+        // undefined property behind `?->` is reported there; the chain before it is still allowed
+        if !matches!(
+            e,
+            Expression::ArrayAppend(_) | Expression::Access(Access::NullSafeProperty(_))
+        ) {
             self.state.allowed.insert(key(e.span()));
         }
         match e {
