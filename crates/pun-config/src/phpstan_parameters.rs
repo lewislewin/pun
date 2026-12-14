@@ -195,6 +195,15 @@ impl Analyse {
                 set(&mut p, name, json(v));
             }
         }
+        // pest-plugin-phpstan's extension.neon adds `PHPUnit\Framework\TestCase` to universalObjectCratesClasses
+        if self.ecosystems.contains(&&crate::extensions::PEST) {
+            let mut crates = match get(&p, "universalObjectCratesClasses") {
+                Some(Value::Array(a)) => a.clone(),
+                _ => Array::new(),
+            };
+            crates.push(Value::str("PHPUnit\\Framework\\TestCase"));
+            set(&mut p, "universalObjectCratesClasses", Value::Array(crates));
+        }
         p
     }
 }
