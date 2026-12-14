@@ -78,6 +78,9 @@ pub struct Project {
     pub treat_php_doc_types_as_certain: Option<bool>,
     pub only_files: bool,
     pub dynamic_constant_types: Vec<(String, String)>,
+    /// PHPStan's `universalObjectCratesClasses`, lowercased: classes (and their subclasses) whose every property is
+    /// defined, as `mixed`.
+    pub universal_object_crates: Vec<String>,
     pub strict_rules: StrictRules,
     pub exceptions: Exceptions,
     pub too_wide: TooWide,
@@ -584,6 +587,10 @@ impl Project {
             only_files: strings(params, "paths")
                 .iter()
                 .all(|p| Path::new(p).is_file()),
+            universal_object_crates: strings(params, "universalObjectCratesClasses")
+                .iter()
+                .map(|c| c.trim_start_matches('\\').to_ascii_lowercase())
+                .collect(),
             dynamic_constant_types: params
                 .get_str("dynamicConstantNames")
                 .and_then(Value::as_array)
@@ -719,6 +726,7 @@ impl Project {
             treat_php_doc_types_as_certain: None,
             only_files: true,
             dynamic_constant_types: Vec::new(),
+            universal_object_crates: Vec::new(),
             strict_rules: StrictRules::default(),
             exceptions: Exceptions::default(),
             too_wide: TooWide::default(),

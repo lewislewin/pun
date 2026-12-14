@@ -613,6 +613,7 @@ mod tests {
                 | super::super::Switches::POLLUTE_SCOPE_WITH_BLOCK,
             method_rules: project.method_rules,
             larastan: None,
+            universal_object_crates: &[],
             type_coverage: None,
             larastan_state: Default::default(),
             internal: None,

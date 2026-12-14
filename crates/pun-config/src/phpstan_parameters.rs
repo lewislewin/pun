@@ -269,7 +269,7 @@ fn ignore(root: &Path, i: &crate::Ignore) -> Array {
 }
 
 /// The parameters (Larastan's) that take a list of strings; every other one a rule option sets is a bool.
-const LIST_PARAMETERS: [&str; 7] = [
+const LIST_PARAMETERS: [&str; 8] = [
     "configDirectories",
     "viewDirectories",
     "translationDirectories",
@@ -277,6 +277,7 @@ const LIST_PARAMETERS: [&str; 7] = [
     "squashedMigrationsPath",
     "noUnnecessaryCollectionCallOnly",
     "noUnnecessaryCollectionCallExcept",
+    "universalObjectCratesClasses",
 ];
 
 /// phpstan-disallowed-calls' parameters, which take a list of entries (tables). pun.toml writes the entries' keys

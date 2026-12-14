@@ -111,6 +111,41 @@ fn resolve(codebase: &CodebaseMetadata, t: &TypeMetadata) -> Option<TUnion> {
     Some(TUnion::from_atomic(symbol(builder, parameters)))
 }
 
+/// Drops a bare `@mixin Builder` (an Eloquent builder with no model) from models and traits, as laravel-mongodb's
+/// `DocumentModel` trait carries. Larastan's ModelForwardsCallsExtension answers a model's static builder call
+/// (`Site::where()`) before PHPStan reads the mixin, and types it with the model; followed instead, the mixin
+/// binds the builder to its `Model` bound, so `Site::where()->first()` reads as `Model`.
+pub(crate) fn bare_builder_mixins(codebase: &mut CodebaseMetadata) {
+    let bare = |codebase: &CodebaseMetadata, m: &TypeMetadata| {
+        matches!(m.type_union.types.as_ref(), [TAtomic::Reference(TReference::Symbol {
+            name,
+            parameters: None,
+            intersection_types: None,
+            ..
+        })] if is_a(codebase, *name, BUILDER))
+    };
+    let keys: Vec<Word> = (codebase.class_likes.iter())
+        .filter(|(_, k)| k.kind.is_trait() || is_a(codebase, k.name, MODEL))
+        .filter(|(_, k)| k.mixins.iter().any(|m| bare(codebase, m)))
+        .map(|(key, _)| *key)
+        .collect();
+    for key in keys {
+        let mixins = std::mem::take(
+            &mut codebase
+                .class_likes
+                .get_mut(&key)
+                .expect("collected above")
+                .mixins,
+        );
+        let kept = mixins.into_iter().filter(|m| !bare(codebase, m)).collect();
+        codebase
+            .class_likes
+            .get_mut(&key)
+            .expect("collected above")
+            .mixins = kept;
+    }
+}
+
 /// `ClassReflection::is()` on the scanned, not yet populated, classes: the class or one of its parents.
 fn is_a(codebase: &CodebaseMetadata, name: Word, target: &[u8]) -> bool {
     let parent = |k: &&ClassLikeMetadata| {

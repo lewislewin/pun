@@ -34,6 +34,10 @@ NO_READER = {
     "reportPossiblyNonexistentGeneralArrayOffset",
     "reportUnsafeArrayStringKeyCasting",
 }
+# Read by Pun's analyser but not by an upstream rule class (PHPStan's reflection reads it), so the export misses them.
+EXTRA_READERS = {
+    "universalObjectCratesClasses": {"analyse/undefined/assigned-property", "analyse/undefined/property"},
+}
 
 
 def kebab(name: str) -> str:
@@ -62,6 +66,8 @@ def main() -> None:
         "# kebab-case. `level = true`: the level sets it, so Pun's analyse presets decide it.",
         "[phpstan-parameters]",
     ]
+    for p, readers in EXTRA_READERS.items():
+        rules.setdefault(p, set()).update(readers)
     for p in sorted(rules.keys() | levels):
         key = f'"{p}"' if "." in p else p
         if p in levels:

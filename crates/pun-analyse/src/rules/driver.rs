@@ -98,6 +98,7 @@ pub(crate) struct Checks {
     type_coverage: Option<super::TypeCoverage>,
     internal: Option<super::internal::Names>,
     pub(super) type_aliases: Vec<(String, String)>,
+    universal_object_crates: Vec<String>,
     reported: Option<crate::project::Reported>,
     extension_identifiers: HashSet<String>,
     disallowed: Option<super::Disallowed>,
@@ -427,6 +428,7 @@ impl Checks {
                 )
             }),
             type_aliases: project.type_aliases.clone(),
+            universal_object_crates: project.universal_object_crates.clone(),
             reported: project.reported.clone(),
             extension_identifiers: project.extension_identifiers.clone(),
             disallowed: (!project.disallowed.is_empty()).then(|| project.disallowed.clone()),
@@ -728,6 +730,7 @@ fn checker<'a, 'arena>(
         level: project.level,
         switches: project.switches,
         larastan: project.larastan.as_ref(),
+        universal_object_crates: &project.universal_object_crates,
         type_coverage: project.type_coverage.as_ref(),
         larastan_state: Default::default(),
         internal: project.internal.as_ref(),

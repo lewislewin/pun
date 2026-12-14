@@ -483,6 +483,7 @@ pub(super) fn check_static_method<'arena>(
         if let Some(call) = call
             && c.larastan.is_some()
             && let Some(mixin) = super::larastan::facade_mixin_method(c, class, name.value, 0)
+                .or_else(|| super::larastan::facade_fake_method(c, class, name.value))
         {
             let subject = format!("{}::{}()", mixin.declaring_display(c), mixin.name());
             let counts = params::count(&call.argument_list);

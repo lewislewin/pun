@@ -655,8 +655,20 @@ pub(super) fn has_instance_property(c: &Checker, k: &ClassLikeMetadata, property
     if k.kind == SymbolKind::Enum {
         return false;
     }
+    if is_configured_object_crate(c, k) {
+        return true;
+    }
     allows_dynamic_properties(c, k)
         && (k.magic_property_ids.contains_key(&word(property)) || is_universal_object_crate(c, k))
+}
+
+/// UniversalObjectCratesClassReflectionExtension: a class in `universalObjectCratesClasses`, or one that extends or
+/// implements it, has every property.
+pub(super) fn is_configured_object_crate(c: &Checker, k: &ClassLikeMetadata) -> bool {
+    c.universal_object_crates.iter().any(|crate_| {
+        c.codebase
+            .is_instance_of(k.name.as_bytes(), crate_.as_bytes())
+    })
 }
 
 fn is_universal_object_crate(c: &Checker, k: &ClassLikeMetadata) -> bool {

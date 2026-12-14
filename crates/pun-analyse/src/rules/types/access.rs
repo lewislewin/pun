@@ -161,14 +161,28 @@ impl<'a> Checker<'a, '_> {
         }
     }
 
-    /// `getInstanceProperty()`: a declared property, then a `@property` tag of a class that allows dynamic
-    /// properties, then Larastan's model property.
+    /// `getInstanceProperty()`: a declared property, then a model accessor, then a `@property` tag of a class
+    /// that allows dynamic properties, then Larastan's model property.
     fn found_property(
         &self,
         t: &Type,
         property: &[u8],
     ) -> Option<pun_phpstan::types::FoundProperty> {
         let k = self.class_like(class_of(t)?).found()?;
+        if self.larastan.is_some()
+            && let Some(ty) = crate::laravel::accessor_over_tag(
+                self.codebase,
+                k.name.as_bytes(),
+                &String::from_utf8_lossy(&property[1..]),
+            )
+        {
+            return Some(pun_phpstan::types::FoundProperty {
+                is_public: true,
+                is_static: false,
+                is_readable: true,
+                readable_type: self.to_phpstan(&ty),
+            });
+        }
         if let Some(d) = self
             .codebase
             .get_declaring_property_class(k.name.as_bytes(), property)
@@ -198,6 +212,14 @@ impl<'a> Checker<'a, '_> {
                     .map_or_else(pun_phpstan::types::mixed, |t| {
                         self.to_phpstan(&t.type_union)
                     }),
+            });
+        }
+        if property_access::is_configured_object_crate(self, k) {
+            return Some(pun_phpstan::types::FoundProperty {
+                is_public: true,
+                is_static: false,
+                is_readable: true,
+                readable_type: pun_phpstan::types::mixed(),
             });
         }
         let larastan = self.larastan?;
@@ -267,10 +289,39 @@ pub(in super::super) fn property_fetch(
     if !c.checks_expression(object) || !nullsafe && is_this(object) {
         return;
     }
-    let ClassLikeMemberSelector::Identifier(id) = selector else {
-        return;
-    };
-    let name = String::from_utf8_lossy(id.value).into_owned();
+    match selector {
+        ClassLikeMemberSelector::Identifier(id) => {
+            let name = String::from_utf8_lossy(id.value).into_owned();
+            named_property_fetch(c, span, object, &name, id.span(), nullsafe, allowed);
+        }
+        // AccessPropertiesRule checks each constant string the name expression can be: `$model->{'TRY-1'}`.
+        ClassLikeMemberSelector::Expression(_) | ClassLikeMemberSelector::Variable(_) => {
+            let Some(at) = super::dynamic_names::member(selector) else {
+                return;
+            };
+            let names = c
+                .phpstan_type_at(at)
+                .map(|t| t.constant_strings())
+                .unwrap_or_default();
+            for name in names {
+                let name = String::from_utf8_lossy(&name).into_owned();
+                named_property_fetch(c, span, object, &name, at, nullsafe, allowed);
+            }
+        }
+        ClassLikeMemberSelector::Missing(_) => {}
+    }
+}
+
+fn named_property_fetch(
+    c: &mut Checker,
+    span: Span,
+    object: &Expression,
+    name: &str,
+    name_span: Span,
+    nullsafe: bool,
+    allowed: Option<bool>,
+) {
+    let name = name.to_owned();
     let property = format!("${name}");
     let property = property.as_bytes();
     // as for a method call: a `?->` earlier in the chain removes only the null it may short-circuit to
@@ -322,7 +373,7 @@ pub(in super::super) fn property_fetch(
     let can = c.can_access_properties(&t);
     if can.no() || can.maybe() && !allowed {
         let message = format!("Cannot access property ${name} on {}.", describe(c, &t));
-        c.report(id.span(), "property.nonObject", message, None);
+        c.report(name_span, "property.nonObject", message, None);
         return;
     }
     let has = c.has_property(&t, property, false);
@@ -356,7 +407,7 @@ pub(in super::super) fn property_fetch(
                             "Access to private property ${name} of parent class {}.",
                             c.display(p)
                         );
-                        c.report(id.span(), "property.private", message, None);
+                        c.report(name_span, "property.private", message, None);
                     }
                     return;
                 }
@@ -375,7 +426,7 @@ pub(in super::super) fn property_fetch(
                 .and_then(|d| c.codebase.get_class_like(d.as_bytes()))
                 .map_or_else(|| describe(c, &t), |d| c.display(d));
             let message = format!("Non-static access to static property {declaring}::${name}.");
-            c.report(id.span(), "staticProperty.nonStaticAccess", message, None);
+            c.report(name_span, "staticProperty.nonStaticAccess", message, None);
             return;
         }
         let message = format!(
@@ -422,7 +473,7 @@ pub(in super::super) fn property_fetch(
     };
     let described = declared::with_classes(c, || t.describe(Level::TypeOnly));
     let message = format!("Access to {v} property {described}::${name}.");
-    c.report(id.span(), &format!("property.{v}"), message, None);
+    c.report(name_span, &format!("property.{v}"), message, None);
 }
 
 pub(super) fn typed_class(class: &Expression, spans: &mut Vec<Span>) {

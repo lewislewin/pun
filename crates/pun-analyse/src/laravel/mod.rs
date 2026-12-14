@@ -37,7 +37,7 @@ use schema::{Column, SchemaAggregator};
 pub(crate) use strings::{camel, snake};
 use strings::{class_basename, plural_studly, singular, studly};
 
-const MODEL: &str = "Illuminate\\Database\\Eloquent\\Model";
+pub(crate) const MODEL: &str = "Illuminate\\Database\\Eloquent\\Model";
 const ATTRIBUTE: &str = "Illuminate\\Database\\Eloquent\\Casts\\Attribute";
 const TABLE_ATTRIBUTE: &str = "Illuminate\\Database\\Eloquent\\Attributes\\Table";
 const CARBON_IMMUTABLE: &str = "Carbon\\CarbonImmutable";
@@ -804,6 +804,35 @@ pub(crate) fn accessor_type(
     }
 }
 
+/// Larastan's accessor extensions answer before PHPStan's `@property` tags: a model's accessor for `property` gives
+/// its type unless the property is declared natively. An untyped `get*Attribute()` gives `mixed`.
+pub(crate) fn accessor_over_tag(
+    codebase: &CodebaseMetadata,
+    class: &[u8],
+    property: &str,
+) -> Option<TUnion> {
+    if !codebase.is_instance_of(class, MODEL.as_bytes()) {
+        return None;
+    }
+    let dollar = format!("${property}");
+    let native = codebase
+        .get_declaring_property_class(class, dollar.as_bytes())
+        .and_then(|d| codebase.get_class_like(d.as_bytes()))
+        .is_some_and(|d| {
+            !d.magic_property_ids
+                .contains_key(&mago_word::word(dollar.as_bytes()))
+        });
+    if native {
+        return None;
+    }
+    let name = codebase
+        .get_class_like(class)?
+        .original_name
+        .as_str_lossy()
+        .into_owned();
+    accessor_type(codebase, &name, property)
+}
+
 /// The model a class that neither declares `property` nor is a model names in its `@mixin` tags.
 fn mixin_model(
     codebase: &CodebaseMetadata,
@@ -875,6 +904,9 @@ impl ModelAttributes {
     ) -> Option<TUnion> {
         let class = object.name.as_bytes();
         let dollar = format!("${name}");
+        if let Some(ty) = accessor_over_tag(codebase, class, name) {
+            return Some(ty);
+        }
         if let Some(ty) = codebase.get_property_type(class, dollar.as_bytes()) {
             let mut ty = ty.clone();
             let options = TypeExpansionOptions {
@@ -1085,6 +1117,8 @@ impl ExpressionHook for ModelAttributes {
         let dollar = format!("${name}");
         let mut types = Vec::new();
         let (mut short_circuits, mut properties, mut non_nullable) = (false, 0, 0);
+        // The `@property` tag types an accessor replaced: the analyzer remembers the fetch as the tag's type
+        let mut replaced_tags = Vec::new();
         for atomic in object_type.types.iter() {
             let ty = match atomic {
                 TAtomic::Null if nullsafe => {
@@ -1114,6 +1148,10 @@ impl ExpressionHook for ModelAttributes {
                     // `$changes`)
                     let readable = native.is_some_and(|d| {
                         (codebase.get_class_like(d.as_bytes()))
+                            .filter(|k| {
+                                !k.magic_property_ids
+                                    .contains_key(&Word::new(dollar.as_bytes()))
+                            })
                             .and_then(|k| k.properties.get(&Word::new(dollar.as_bytes())))
                             .is_some_and(|p| match p.read_visibility {
                                 Visibility::Public => true,
@@ -1145,7 +1183,20 @@ impl ExpressionHook for ModelAttributes {
                             .flatten()
                     };
                     match column {
-                        _ if !declared && let Some(ty) = accessor() => ty,
+                        // Larastan's accessor extensions answer before the `@property` tag (a readable native
+                        // property still wins): an untyped `get*Attribute()` makes the tagged property `mixed`
+                        _ if !readable && let Some(ty) = accessor() => {
+                            if declared
+                                && let Some(tag) = codebase
+                                    .get_class_like(class)
+                                    .and_then(|k| k.magic_property_ids.get(&Word::new(dollar.as_bytes())))
+                                    .and_then(|d| codebase.get_magic_property(d.as_bytes(), dollar.as_bytes()))
+                                    .and_then(|p| p.type_metadata.as_ref())
+                            {
+                                replaced_tags.push(tag.type_union.clone());
+                            }
+                            ty
+                        }
                         Some(ty) if !declared => ty.clone(),
                         None if !declared && relation_count(context.codebase(), class, &name) => {
                             get_int_range(Some(0), None)
@@ -1207,7 +1258,12 @@ impl ExpressionHook for ModelAttributes {
         if !nullsafe && let Some(id) = fetch_id(expr) {
             let id = Word::new(id.as_bytes());
             match context.block_context().locals.get(&id) {
-                Some(remembered) if !remembered.is_mixed() => return Ok(()),
+                Some(remembered)
+                    if !remembered.is_mixed()
+                        && !replaced_tags.iter().any(|t| t == remembered.as_ref()) =>
+                {
+                    return Ok(());
+                }
                 Some(_) => {
                     let remembered = std::rc::Rc::new(ty.clone());
                     context.block_context_mut().locals.insert(id, remembered);

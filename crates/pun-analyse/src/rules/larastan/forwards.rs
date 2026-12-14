@@ -1118,6 +1118,26 @@ pub(crate) fn facade_root_lacks(
         .is_some_and(|root| super::super::members::method(c, root, method).is_none())
 }
 
+/// FacadesMethodsExtension's fallback for `assert*()`: a native method of the facade's fake,
+/// `Illuminate\Support\Testing\Fakes\{ShortName}Fake` (`Queue::assertPushed()` on `QueueFake`).
+pub(crate) fn facade_fake_method<'a>(
+    c: &super::super::Checker<'a, '_>,
+    class: &mago_codex::metadata::class_like::ClassLikeMetadata,
+    method: &[u8],
+) -> Option<super::super::members::Method<'a>> {
+    c.larastan?;
+    if !method.starts_with(b"assert") || !c.codebase.is_instance_of(class.name.as_bytes(), FACADE) {
+        return None;
+    }
+    let name = class.original_name.as_bytes();
+    let short = name.rsplit(|&b| b == b'\\').next().unwrap_or(name);
+    let mut fake = b"Illuminate\\Support\\Testing\\Fakes\\".to_vec();
+    fake.extend_from_slice(short);
+    fake.extend_from_slice(b"Fake");
+    let k = c.codebase.get_class_like(&fake)?;
+    super::super::members::method(c, k, method)
+}
+
 pub(crate) fn facade_mixin_method<'a>(
     c: &super::super::Checker<'a, '_>,
     class: &'a mago_codex::metadata::class_like::ClassLikeMetadata,
