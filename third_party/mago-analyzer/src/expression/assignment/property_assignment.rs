@@ -287,7 +287,16 @@ where
             context.codebase,
         ));
 
-        matched_all_properties &= type_match_found;
+        // PHPStan remembers the assigned value of a property typed only by PHPDoc even when it does not match
+        // the tag (the tag is not enforced): `@var Payment` assigned a `Model` reads as `Model`
+        let phpdoc_only = !resolved_property.is_magic
+            && resolved_property.declaring_class_id.is_some_and(|class| {
+                context
+                    .codebase
+                    .get_declaring_property(class.as_bytes(), resolved_property.property_name.as_bytes())
+                    .is_some_and(|p| p.type_declaration_metadata.is_none() && p.hooks.is_empty())
+            });
+        matched_all_properties &= type_match_found || phpdoc_only;
     }
 
     let mut resulting_type = if matched_all_properties && context.settings.memoize_properties {
