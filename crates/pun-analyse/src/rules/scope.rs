@@ -916,16 +916,27 @@ impl<'arena> Checker<'_, 'arena> {
                     return !pure;
                 }
                 super::declared::with_classes(self, || {
-                    let ret =
-                        super::declared::codex_return(self, f, Some(declaring)).or_else(|| {
-                            f.return_type_metadata
-                                .as_ref()
-                                .map(|t| self.to_phpstan(&t.type_union))
-                        });
-                    ret.is_some_and(|ret| {
-                        is_super_type_of(&Type::This(declaring.original_name.to_string()), &ret)
-                            .yes()
-                    })
+                    // The reflected return, with the PHPDoc it inherits (`{@inheritDoc}` over `@return $this`)
+                    let ret = super::declared::codex_return_type(
+                        self,
+                        f,
+                        Some(declaring),
+                        &String::from_utf8_lossy(f.name.as_bytes()),
+                    );
+                    let own = declaring.original_name.to_string();
+                    // A `$this` inherited from an ancestor's PHPDoc is `$this` of the class that inherits it
+                    let ret = match ret {
+                        Type::This(n)
+                            if declaring
+                                .all_parent_classes
+                                .iter()
+                                .any(|p| p.as_bytes().eq_ignore_ascii_case(n.as_bytes())) =>
+                        {
+                            Type::This(own.clone())
+                        }
+                        ret => ret,
+                    };
+                    is_super_type_of(&Type::This(own), &ret).yes()
                 })
             }
         }
@@ -945,15 +956,44 @@ impl<'arena> Checker<'_, 'arena> {
         on: &Expression,
         selector: &ClassLikeMemberSelector,
     ) {
-        if self.has_fetch_guards()
-            && self
-                .guard_method(on, selector)
-                .is_none_or(|m| self.invalidating_method(&m))
-            && let Some(key) = expression_key(on, &|id| self.resolved(id), &|id| {
-                self.guard_function_name(id)
+        let Some(key) = expression_key(on, &|id| self.resolved(id), &|id| {
+            self.guard_function_name(id)
+        }) else {
+            return;
+        };
+        let fetches = self.has_fetch_guards();
+        // PHPStan's invalidateExpression($var, requireMoreCharacters: true): the fetches remembered on the receiver
+        // (`$model->name = ...`), not the receiver itself
+        let remembered: Vec<String> = (self.guards.iter())
+            .filter_map(|guard| match guard {
+                Guard::Expr(expr)
+                    if *expr != key
+                        && self.assigned_fetches.contains(expr)
+                        && key_contains(expr, &key) =>
+                {
+                    Some(expr.clone())
+                }
+                _ => None,
             })
-        {
+            .collect();
+        let remembered_any = !remembered.is_empty();
+        if !(fetches || remembered_any) {
+            return;
+        }
+        // PHPStan invalidates only after a method it finds; the constant fetches also go after one it doesn't
+        let invalidating = self
+            .guard_method(on, selector)
+            .map(|m| self.invalidating_method(&m));
+        if fetches && invalidating.is_none_or(|yes| yes) {
             self.invalidate_constant_fetches(&key);
+        }
+        if remembered_any && invalidating == Some(true) {
+            self.retain_guards(
+                |guard| !matches!(guard, Guard::Expr(expr) if remembered.contains(expr)),
+            );
+            for expr in &remembered {
+                self.assigned_fetches.remove(expr);
+            }
         }
     }
 

@@ -255,6 +255,9 @@ pub(crate) struct Checker<'a, 'arena> {
     codebase: &'a CodebaseMetadata,
     classes: Vec<ClassScope>,
     guards: Vec<Guard>,
+    /// The property fetches remembered by an assignment (`$model->name = ...`), which a side-effecting call on the
+    /// holder forgets; those `isset()` narrows to it keeps
+    assigned_fetches: std::collections::HashSet<String>,
     marks: Vec<usize>,
     vars: HashMap<Vec<u8>, Vec<Guard>>,
     saved: Vec<Saved>,

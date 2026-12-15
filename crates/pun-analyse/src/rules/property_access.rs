@@ -498,6 +498,9 @@ pub(super) fn assigned(c: &mut Checker, a: &Assignment) {
 fn remember(c: &mut Checker, e: &Expression) {
     let e = unparen(e);
     if let Some(g) = fetch_guard(e) {
+        if let Guard::Expr(key) = &g {
+            c.assigned_fetches.insert(key.clone());
+        }
         c.guards.push(g);
         return;
     }
