@@ -209,7 +209,6 @@ pub(crate) fn driver_class(driver: &str) -> Option<&'static str> {
     match driver {
         "session" => Some("Illuminate\\Auth\\SessionGuard"),
         "token" => Some("Illuminate\\Auth\\TokenGuard"),
-        "passport" => Some("Illuminate\\Auth\\RequestGuard"),
         _ => None,
     }
 }

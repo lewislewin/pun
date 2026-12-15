@@ -254,7 +254,6 @@ tests/Type/data/paginator-extension.php:116
 # and model property types, form requests, event dispatchers, view strings, framework docblock types
 tests/Integration/data/framework-docblock-types.php
 tests/Integration/data/view-string-content.php
-tests/Type/data/auth.php:22
 tests/Type/data/form-request.php:15
 tests/Type/data/model-date-column-casts.php:11
 tests/Type/data/model-date-column-casts.php:12
