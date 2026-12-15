@@ -216,6 +216,7 @@ mod parameter_native_clamp;
 mod params_branch_contracts;
 mod parent_defaults;
 mod parser;
+mod pest_expectations;
 mod phpdoc_iterable_unions;
 mod phpdoc_outside_native;
 mod phpdoc_unions;

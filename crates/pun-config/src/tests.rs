@@ -882,6 +882,31 @@ fn extensions() {
         (false, vec![])
     );
     assert_eq!(bootstrap(types), (false, vec![]));
+    // `pest` adds the universalObjectCratesClasses pestphp/pest's and pest-plugin-phpstan's extension.neon add.
+    let crates = |toml: &str| {
+        let root = dir(&[("pun.toml", toml)]);
+        let parameters = load(&root, &Options::default())
+            .unwrap()
+            .analyse
+            .parameters(&root);
+        (parameters.get_str("universalObjectCratesClasses"))
+            .and_then(pun_phpstan::Value::as_array)
+            .map(|a| {
+                a.values()
+                    .filter_map(|v| Some(v.as_str()?.to_string()))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    };
+    assert_eq!(
+        crates("[extensions]\npest = \"on\"\n"),
+        [
+            "Pest\\Support\\HigherOrderTapProxy",
+            "Pest\\Expectation",
+            "PHPUnit\\Framework\\TestCase"
+        ]
+    );
+    assert!(crates("[extensions]\npest = \"off\"\n").is_empty());
     // `mockery` sets what phpstan-mockery's extension.neon sets; off, the parameter is absent.
     let mockery = |toml: &str| {
         let root = dir(&[("pun.toml", toml)]);

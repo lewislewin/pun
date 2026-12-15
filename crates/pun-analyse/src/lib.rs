@@ -10,6 +10,7 @@ mod mago;
 mod mockery;
 mod parser;
 mod pest;
+mod pest_expectations;
 mod project;
 mod relative_path;
 mod rules;

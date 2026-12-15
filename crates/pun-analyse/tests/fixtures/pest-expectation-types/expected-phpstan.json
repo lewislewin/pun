@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "expectations.php",
+   "line": 11,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectation<string>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 12,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectation<null>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 13,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectation<string|null>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 14,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectation<string>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 15,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectation<PestExpectationTypes\\Basket>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 16,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectations\\OppositeExpectation<string|null>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 17,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectation<string|null>",
+   "tip": null
+  },
+  {
+   "file": "expectations.php",
+   "line": 18,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Pest\\Expectations\\OppositeExpectation<string>",
+   "tip": null
+  }
+ ]
+}

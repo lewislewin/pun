@@ -400,13 +400,16 @@ fn set(p: &mut Array, dotted: &str, value: Value) {
     }
 }
 
-/// pest-plugin-phpstan's extension.neon adds `PHPUnit\Framework\TestCase` to universalObjectCratesClasses, and its
-/// type extensions bind a test's closures to the test case and type its `beforeEach()` properties.
+/// pestphp/pest's extension.neon adds `Pest\Support\HigherOrderTapProxy` and `Pest\Expectation` to
+/// universalObjectCratesClasses, pest-plugin-phpstan's adds `PHPUnit\Framework\TestCase`, and the plugin's type
+/// extensions bind a test's closures to the test case and type its `beforeEach()` properties.
 fn pest_parameters(p: &mut Array) {
     let mut crates = match get(p, "universalObjectCratesClasses") {
         Some(Value::Array(a)) => a.clone(),
         _ => Array::new(),
     };
+    crates.push(Value::str("Pest\\Support\\HigherOrderTapProxy"));
+    crates.push(Value::str("Pest\\Expectation"));
     crates.push(Value::str("PHPUnit\\Framework\\TestCase"));
     set(p, "universalObjectCratesClasses", Value::Array(crates));
     // its type extensions: the test case a test's closures are bound to, and its `beforeEach()` properties

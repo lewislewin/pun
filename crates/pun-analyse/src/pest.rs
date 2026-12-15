@@ -616,7 +616,11 @@ impl crate::AnalyseExtension for Pest {
         }
     }
 
-    fn register(&self, _: &mut PluginRegistry, _: &[u8], _: &ResolvedNames<'_>) {}
+    fn register(&self, registry: &mut PluginRegistry, _: &[u8], _: &ResolvedNames<'_>) {
+        registry.register_function_provider(crate::pest_expectations::Expect);
+        registry.register_method_provider(crate::pest_expectations::Matchers);
+        registry.register_expression_hook(crate::pest_expectations::Opposite);
+    }
 
     fn register_file(
         &self,

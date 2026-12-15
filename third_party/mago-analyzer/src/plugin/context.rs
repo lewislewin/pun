@@ -62,6 +62,11 @@ impl<'codebase, 'artifacts, 'block> ProviderContext<'codebase, 'artifacts, 'bloc
     }
 
     /// The analyzer settings of this run, for providers whose answer depends on them (`strict_arithmetic`).
+    /// Pun: the file being analysed, for a provider that reads the call's source.
+    pub fn source_file(&self) -> &'codebase File {
+        self.source_file
+    }
+
     pub fn settings(&self) -> &'codebase Settings {
         self.settings
     }
