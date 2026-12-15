@@ -182,6 +182,14 @@ pub(super) fn known<'a>(c: &Checker<'a, '_>, name: &str) -> Option<Known<'a>> {
     {
         return Some(Known::User(k));
     }
+    // An anonymous class's object type carries its display name (`Model@anonymous/a.php:6`): find the class this
+    // file declares under it
+    if name.contains("@anonymous/")
+        && let Some((internal, _)) = c.anonymous.iter().find(|(_, display)| *display == name)
+        && let Some(k) = c.codebase.get_class_like(internal)
+    {
+        return Some(Known::User(k));
+    }
     c.builtins
         .classes
         .get(&name.to_ascii_lowercase())

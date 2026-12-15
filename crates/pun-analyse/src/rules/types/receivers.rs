@@ -239,7 +239,9 @@ impl<'a> Checker<'a, '_> {
         }
         let native = members::reflected_method(self, k, name);
         if let Some(m) = native.filter(|m| {
-            matches!(m, members::Method::User { declaring, .. } if declaring.kind.is_trait())
+            matches!(m, members::Method::User { declaring, .. } if declaring.kind.is_trait()
+                // An anonymous class's own method: its object type names it by display, not by its internal name
+                || declaring.name == k.name)
                 || nominal(&m.declaring_name())
         }) {
             if shallow {
