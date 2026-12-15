@@ -161,8 +161,8 @@ pub(super) fn check_this_method<'arena>(
     let Some(method) = method else {
         let key = format!("$this::{method_name}");
         if c.has_method_guard(&key)
-            || (c.level == 0 || call.is_some() && c.larastan.is_some())
-                && members::method(c, class, b"__call").is_some()
+            // `reportMagicMethods` is off only at level 0; Larastan leaves it as the level sets it
+            || c.level == 0 && members::method(c, class, b"__call").is_some()
             || class
                 .pseudo_methods
                 .iter()

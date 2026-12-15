@@ -1061,7 +1061,18 @@ impl Checker<'_, '_> {
             }
             _ => None,
         };
-        self.this_tagged()
+        // A Pest closure is bound to its test case, which its `@param-closure-this` tag (`TestCall`) doesn't name
+        let pest_bound = || {
+            self.pest
+                && self.type_of(this).is_some_and(|t| {
+                    self.class_scope().is_none_or(|scope| {
+                        !t.types.iter().any(|a| {
+                            matches!(a, TAtomic::Object(TObject::Named(n)) if n.name.as_bytes().eq_ignore_ascii_case(scope.name.as_bytes()))
+                        })
+                    })
+                })
+        };
+        (self.this_tagged() || pest_bound())
             && self.type_of(this).is_some_and(|t| {
                 t.types
                     .iter()

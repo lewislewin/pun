@@ -488,14 +488,15 @@ fn larastan_views_and_translations() {
 }
 
 #[test]
-fn larastan_magic_this_property() {
-    // Larastan leaves `reportMagicProperties` as the level sets it: `$this->colour` on a class with `__get` is
-    // undefined from level 1, as on any other class. Expected output from PHPStan 2.3.5 with Larastan 3.14.0.
+fn larastan_magic_this_members() {
+    // Larastan leaves `reportMagicProperties` and `reportMagicMethods` as the level sets them: `$this->colour` on a
+    // class with `__get`, and `$this->getKey()` on one with `__call`, are undefined from level 1, as on any other
+    // class. Expected output from PHPStan 2.3.5 with Larastan 3.14.0: every error it reports on the file.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan");
     oracle_case_at(
         &root.join("data/MagicThis"),
         Larastan::new(&root.join("application")),
-        "property.notFound",
+        "",
         6,
     );
 }

@@ -11,6 +11,12 @@
    "line": 22,
    "identifier": "property.notFound",
    "message": "Access to an undefined property MagicThis\\Plain::$colour."
+  },
+  {
+   "file": "MagicThis.php",
+   "line": 38,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method MagicThis\\Forwarding::getKey()."
   }
  ]
 }

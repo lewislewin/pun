@@ -22,3 +22,19 @@ class Plain
         return $this->colour;
     }
 }
+
+class Forwarding
+{
+    /**
+     * @param  array<int, mixed>  $parameters
+     */
+    public function __call(string $method, array $parameters): mixed
+    {
+        return null;
+    }
+
+    public function key(): mixed
+    {
+        return $this->getKey();
+    }
+}
