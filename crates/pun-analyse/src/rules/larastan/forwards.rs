@@ -973,6 +973,16 @@ fn higher_order_proxy(
         return None;
     };
     let name = String::from_utf8_lossy(name.get_known_literal_value()?).into_owned();
+    // MixedType's method returns `mixed`
+    if value.is_mixed() {
+        return crate::laravel::proxy_result(
+            codebase,
+            &name,
+            value,
+            || Some(mago_codex::ttype::get_mixed()),
+            collection,
+        );
+    }
     let [TAtomic::Object(TObject::Named(value_object))] = value.types.as_ref() else {
         return None;
     };

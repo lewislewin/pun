@@ -151,6 +151,10 @@ impl ClassReflectionExtension for Larastan {
             let [proxied, value, _] = args.as_slice() else {
                 return None;
             };
+            // MixedType can call any method, so a proxy over `mixed` items has every method, returning `mixed`
+            if proxied.constant_strings().len() == 1 && matches!(value, Type::Mixed { .. }) {
+                return Some(MethodAnswer::Exists(None));
+            }
             if proxied.constant_strings().len() != 1
                 || !c.can_call_methods(value).yes()
                 || !c.has_method(value, name).yes()
