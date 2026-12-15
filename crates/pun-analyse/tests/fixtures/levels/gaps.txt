@@ -135,14 +135,12 @@
 5 Functions/CallToFunctionParametersRuleTest::testBug6560#0
 5 Functions/CallToFunctionParametersRuleTest::testBug6560#1
 5 Methods/CallMethodsRuleTest::testBug11559c
-5 Methods/CallMethodsRuleTest::testBug4608
 5 Properties/AccessPropertiesRuleTest::testAccessProperties
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesOnThisOnly
 5 Properties/AccessPropertiesRuleTest::testAccessPropertiesWithoutUnionTypes
 9 Functions/CallToFunctionParametersRuleTest::testBug6560#0
 9 Functions/CallToFunctionParametersRuleTest::testBug6560#1
 9 Methods/CallMethodsRuleTest::testBug11559c
-9 Methods/CallMethodsRuleTest::testBug4608
 # an-types2: `Foo::class` of an unknown class is no class-string (Pun's constant strings carry no isClassString), Closure::bind()
 # and bindTo() are not reported as calls without effect (staticMethod.resultUnused, method.resultUnused)
 5 Methods/CallMethodsRuleTest::testArrowFunctionClosureBind
@@ -474,7 +472,6 @@
 5 Properties/AccessPropertiesRuleTest::testDomExtensionLegacyTemplateNodes
 5 Properties/AccessPropertiesRuleTest::testObjectShapes
 9 Functions/CallToFunctionParametersRuleTest::testBug14012
-9 Functions/CallToFunctionParametersRuleTest::testBug3107
 9 Functions/CallToFunctionParametersRuleTest::testBug5474
 9 Methods/CallMethodsRuleTest::testBug2298
 9 Methods/CallMethodsRuleTest::testBug3534
