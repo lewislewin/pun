@@ -1,0 +1,89 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "assign.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 39,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 58,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property AssignUnion\\B::$o.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "assign.php",
+   "line": 59,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 64,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property AssignUnion\\F::$o.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "assign.php",
+   "line": 65,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 68,
+   "identifier": "missingType.parameter",
+   "message": "Function AssignUnion\\m() has parameter $y with no type specified.",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 70,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property AssignUnion\\I::$o.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "assign.php",
+   "line": 71,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 73,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  },
+  {
+   "file": "assign.php",
+   "line": 75,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: AssignUnion\\Opt",
+   "tip": null
+  }
+ ]
+}

@@ -305,6 +305,12 @@ where
         resolved_property_type
     };
 
+    // Pun: PHPStan's assignExpression() remembers the assigned value for a property it can't find, or finds only
+    // on some receivers, as it does for one it finds
+    let assigned_memo = (matched_all_properties && context.settings.memoize_properties)
+        .then(|| resulting_type.clone())
+        .flatten();
+
     if resolution_result.has_ambiguous_path
         || resolution_result.encountered_mixed
         || resolution_result.has_possibly_defined_property
@@ -336,6 +342,8 @@ where
                 .filter(|intersection| !intersection.is_never());
 
             Rc::new(observable.unwrap_or_else(|| readable.clone()))
+        } else if let Some(assigned) = assigned_memo {
+            Rc::new(assigned)
         } else {
             Rc::clone(&resulting_type)
         };
