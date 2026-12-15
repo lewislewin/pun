@@ -1,0 +1,14 @@
+<?php
+
+namespace StubMagicProperties;
+
+/**
+ * @property-read positive-int $kept
+ */
+class Bag
+{
+}
+
+class Plain
+{
+}

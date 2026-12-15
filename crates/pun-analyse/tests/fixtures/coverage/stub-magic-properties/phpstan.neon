@@ -1,0 +1,6 @@
+parameters:
+    level: max
+    paths: [source.php]
+    scanFiles: [lib/Bag.php]
+    phpVersion: 80500
+    stubFiles: [bag.stub]

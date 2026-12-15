@@ -1079,6 +1079,20 @@ impl ClassLikeMetadata {
             }
         }
 
+        // Pun: StubPhpDocProvider::findClassPhpDoc(): a stub class's PHPDoc replaces the original's, so the
+        // original's `@property*` tags the stub does not repeat go (Laravel's `EnumeratesValues` lists a
+        // `$percentage` proxy that Larastan's stub does not)
+        if patch.has_docblock {
+            let removed: Vec<Word> =
+                self.magic_properties.keys().filter(|name| !patch.magic_properties.contains_key(*name)).copied().collect();
+            for name in removed {
+                self.magic_properties.remove(&name);
+                if self.magic_property_ids.get(&name) == Some(&self.name) {
+                    self.magic_property_ids.remove(&name);
+                }
+            }
+        }
+
         // Magic `@property*` annotations carry no runtime existence claim: a patch may both
         // refine an existing annotation and introduce a new one.
         for (name, prop_metadata) in &patch.magic_properties {
