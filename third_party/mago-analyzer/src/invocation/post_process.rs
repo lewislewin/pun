@@ -1706,6 +1706,21 @@ pub(crate) fn clear_object_property_narrowings<'ctx, 'arena, A>(
     block_context.retain_valid_class_type_relations();
 }
 
+/// MethodCallHandler: a call without a method reflection (an unknown method, a dynamic name, a mixed receiver)
+/// invalidates the receiver's fetches, as `invalidateExpression($var, requireMoreCharacters: true)` does.
+pub(crate) fn clear_unreflected_receiver_narrowings(block_context: &mut BlockContext<'_>, receiver: Word) {
+    let roots = [receiver];
+    let wipes = |var_id: Word| is_property_or_index_key(var_id) && is_descendant_of_any(var_id, &roots);
+    block_context.stable_method_calls.retain(|key| !wipes(*key));
+    block_context.stable_method_call_assertions.retain(|key, _| !wipes(*key));
+    block_context.invalidate_expression_holders(|key, _| wipes(key));
+    block_context.locals.retain(|var_id, _| !wipes(*var_id));
+    block_context.clauses.retain(|clause| clause.wedge || !clause.possibilities.keys().copied().any(wipes));
+    block_context
+        .reconciled_expression_clauses
+        .retain(|clause| clause.wedge || !clause.possibilities.keys().copied().any(wipes));
+}
+
 fn forget_std_class_shapes(block_context: &mut BlockContext<'_>, variable_id: Word) {
     let is_shape = |atomic: &TAtomic| matches!(atomic, TAtomic::Object(TObject::WithProperties(_)));
     let is_std_class_shape = |atomic: &TAtomic| {

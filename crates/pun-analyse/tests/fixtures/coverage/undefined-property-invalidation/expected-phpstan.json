@@ -1,0 +1,124 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "writes.php",
+   "line": 59,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$c1.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 61,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$c1.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 66,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$c3.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 74,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b1.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 76,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b1.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 77,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b2.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 80,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b3.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 82,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b3.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 83,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b4.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 85,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b4.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 86,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b5.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 89,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b6.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 92,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b7.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 94,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b7.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 95,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b8.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "writes.php",
+   "line": 96,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method UndefinedPropertyInvalidation\\Target::missing().",
+   "tip": null
+  },
+  {
+   "file": "writes.php",
+   "line": 97,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property UndefinedPropertyInvalidation\\Target::$b8.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  }
+ ]
+}

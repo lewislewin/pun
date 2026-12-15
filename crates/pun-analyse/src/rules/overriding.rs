@@ -1421,11 +1421,14 @@ fn method_signature<'a>(
             }
             Found::Builtin { .. } => (Vec::new(), None),
         };
-        // PhpDocsResolver::transformStaticType() moves `static` in the method's own types to the class too
+        // PhpDocsResolver::transformStaticType() moves `static` in the method's own types to the class too, an
+        // inherited `@return $this` included, before TypehintHelper::decideType() weighs it against the native type
         let returned = transform_static(
             &decide_type(
                 method.ret.clone(),
-                own_return.as_ref().map(Type::resolve_to_bounds),
+                own_return
+                    .as_ref()
+                    .map(|t| transform_static(&t.resolve_to_bounds(), k)),
             ),
             k,
         );

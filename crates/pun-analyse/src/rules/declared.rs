@@ -468,6 +468,11 @@ pub(super) fn reflected_throws(
     reflected_doc(c, f, declaring, name).throws
 }
 
+/// The return type a method's PHPDoc gives, its inherited PHPDoc included.
+pub(super) fn method_doc_ret(c: &Checker, class: &ClassLikeMetadata, name: &[u8]) -> Option<Type> {
+    method_doc(c, class, name, 0).and_then(|r| r.ret)
+}
+
 fn reflected_doc(
     c: &Checker,
     f: &FunctionLikeMetadata,

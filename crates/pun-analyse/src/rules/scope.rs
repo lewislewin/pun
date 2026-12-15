@@ -900,6 +900,22 @@ impl<'arena> Checker<'_, 'arena> {
         }
     }
 
+    /// An instance call PHPStan finds no method reflection for: a user class without the method or `__call`.
+    fn missing_method(&self, on: &Expression, selector: &ClassLikeMemberSelector) -> bool {
+        let ClassLikeMemberSelector::Identifier(id) = selector else {
+            return false;
+        };
+        let name = match self.phpstan_type(super::types::flow::unparen(on)) {
+            Some(Type::Object(n, _, _) | Type::Static(n, _) | Type::This(n)) => n,
+            _ => return false,
+        };
+        matches!(
+            super::reflection::known(self, &name),
+            Some(super::reflection::Known::User(_))
+        ) && matches!(self.method_of(&name, id.value), Ok(None))
+            && matches!(self.method_of(&name, b"__call"), Ok(None))
+    }
+
     fn invalidating_method(&self, method: &Method) -> bool {
         match method {
             Method::Builtin { f, .. } => f.side_effects == "Yes",
@@ -924,6 +940,15 @@ impl<'arena> Checker<'_, 'arena> {
                         &String::from_utf8_lossy(f.name.as_bytes()),
                     );
                     let own = declaring.original_name.to_string();
+                    // An override typed natively `static` takes its ancestor's `@return $this`: PHPStan reads that
+                    // `$this` as the overriding class, which narrows the native `static`
+                    let ret = match (
+                        ret,
+                        super::declared::method_doc_ret(self, declaring, f.name.as_bytes()),
+                    ) {
+                        (Type::Static(..), Some(Type::This(n))) => Type::This(n),
+                        (ret, _) => ret,
+                    };
                     // A `$this` inherited from an ancestor's PHPDoc is `$this` of the class that inherits it
                     let ret = match ret {
                         Type::This(n)
@@ -980,10 +1005,12 @@ impl<'arena> Checker<'_, 'arena> {
         if !(fetches || remembered_any) {
             return;
         }
-        // PHPStan invalidates only after a method it finds; the constant fetches also go after one it doesn't
-        let invalidating = self
-            .guard_method(on, selector)
-            .map(|m| self.invalidating_method(&m));
+        // MethodCallHandler invalidates after a method with side effects, and after one it cannot find at all; a
+        // method Pun cannot answer for (a magic `__call`) leaves the remembered fetches, and the constant fetches go
+        let invalidating = match self.guard_method(on, selector) {
+            Some(m) => Some(self.invalidating_method(&m)),
+            None => self.missing_method(on, selector).then_some(true),
+        };
         if fetches && invalidating.is_none_or(|yes| yes) {
             self.invalidate_constant_fetches(&key);
         }

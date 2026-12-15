@@ -1,0 +1,110 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "fetches.php",
+   "line": 56,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 63,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 70,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 77,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 84,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 91,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 98,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 105,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method AssignedFetchInvalidation\\Model::missing().",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 106,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 146,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 153,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: 'a'",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 160,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 167,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 174,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method AssignedFetchInvalidation\\Magic::missing().",
+   "tip": null
+  },
+  {
+   "file": "fetches.php",
+   "line": 175,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string|null",
+   "tip": null
+  }
+ ]
+}

@@ -173,6 +173,12 @@ fn should_inherit_docblock_type(
         }
 
         if covariant {
+            // Pun: TypehintHelper::decideType() takes an inherited `@return $this` over a native `static`, the
+            // narrower of the two, which makes the method one with side effects
+            if is_static_return(child_native) && parent_docblock_type.types.iter().all(TAtomic::is_this) {
+                return true;
+            }
+
             let child_contained_in_parent_docblock = union_comparator::is_contained_by(
                 codebase,
                 child_native,

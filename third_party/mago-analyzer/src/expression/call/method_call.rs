@@ -569,6 +569,10 @@ where
             .insert(mago_word::word(b"Throwable"), block_context.variable_scope());
     }
 
+    if !has_method_reflection && let Some(receiver) = this_variable {
+        crate::invocation::post_process::clear_unreflected_receiver_narrowings(block_context, receiver);
+    }
+
     // MethodCallHandler::resolveReturnType(): no reflected method is ErrorType, not an absent result.
     // Dynamic selectors remain mixed; resolved, magic and provider results have already been stored.
     if artifacts.get_expression_type(&span).is_none() {

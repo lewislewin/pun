@@ -1,0 +1,4 @@
+parameters:
+    level: max
+    paths: [fetches.php]
+    phpVersion: 80500
