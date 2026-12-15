@@ -1419,7 +1419,24 @@ fn get_array_type<'src>(
             let key_type = get_union_from_type(k, scope, type_context, classname)?;
             // TypeNodeResolver::transformUnsafeArrayKey calls MixedType::toArrayKey;
             // declared mixed values stay explicit, but mixed array keys do not.
-            if key_type.is_mixed() { get_arraykey() } else { normalize_numeric_string_keys(key_type) }
+            // Pun: an object, array or callable has no array key, so ObjectType::toArrayKey() and friends give an
+            // error type, which transformUnsafeArrayKey() leaves as the default `int|string`
+            if key_type.is_mixed() {
+                get_arraykey()
+            } else if key_type.types.iter().any(|atomic| {
+                matches!(
+                    atomic,
+                    TAtomic::Object(_)
+                        | TAtomic::Reference(TReference::Symbol { .. })
+                        | TAtomic::Array(_)
+                        | TAtomic::Callable(_)
+                        | TAtomic::Resource(_)
+                )
+            }) {
+                get_int_or_string()
+            } else {
+                normalize_numeric_string_keys(key_type)
+            }
         } else {
             get_arraykey()
         }),

@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "keys.php",
+   "line": 20,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, string|null>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 22,
+   "identifier": "return.type",
+   "message": "Method EnumKey\\C::f() should return array<int|string, string|null> but returns array<int, EnumKey\\Option::A|null>.",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 31,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, string>",
+   "tip": null
+  },
+  {
+   "file": "keys.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: array<int|string, string>",
+   "tip": null
+  }
+ ]
+}
