@@ -299,6 +299,14 @@ pub(in super::super) fn property_fetch(
             let Some(at) = super::dynamic_names::member(selector) else {
                 return;
             };
+            if let Some(variable) = property_access::dynamic_variable(selector)
+                && c.has_fetch_type(
+                    object,
+                    &String::from_utf8_lossy(&property_access::dynamic_key(variable)),
+                )
+            {
+                return;
+            }
             let names = c
                 .phpstan_type_at(at)
                 .map(|t| t.constant_strings())

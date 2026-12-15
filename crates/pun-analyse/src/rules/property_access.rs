@@ -382,6 +382,24 @@ fn static_selector_key(v: &Variable) -> Option<String> {
     }
 }
 
+/// The name a fetch by a variable (`$model->{$column}`, `$model->$column`) is remembered under.
+pub(super) fn dynamic_key(variable: &[u8]) -> Vec<u8> {
+    [b"{", variable, b"}"].concat()
+}
+
+/// The variable a dynamic property name is (`{$column}`, `$column`).
+pub(super) fn dynamic_variable<'a>(selector: &'a ClassLikeMemberSelector) -> Option<&'a [u8]> {
+    let e = match selector {
+        ClassLikeMemberSelector::Variable(Variable::Direct(v)) => return Some(v.name),
+        ClassLikeMemberSelector::Expression(e) => unparen(e.expression),
+        _ => return None,
+    };
+    match e {
+        Expression::Variable(Variable::Direct(v)) => Some(v.name),
+        _ => None,
+    }
+}
+
 fn exists_key(class: &str, name: &str) -> Guard {
     Guard::Expr(format!("property_exists({class}::class, '{name}')"))
 }
@@ -402,6 +420,13 @@ fn property_exists(f: &FunctionCall, resolve: &dyn Fn(&Identifier) -> String) ->
     }
     let mut args = f.argument_list.arguments.iter();
     let (object, name) = (args.next()?, args.next()?);
+    // `property_exists($model, $column)` keeps PHPStan quiet on `$model->{$column}` after it
+    if let Expression::Variable(Variable::Direct(v)) = unparen(name.value()) {
+        return Some(var_guard(
+            object_key(object.value())?.as_bytes(),
+            &dynamic_key(v.name),
+        ));
+    }
     let Expression::Literal(Literal::String(s)) = unparen(name.value()) else {
         return None;
     };
