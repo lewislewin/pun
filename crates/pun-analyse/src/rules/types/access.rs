@@ -73,16 +73,23 @@ impl<'a> Checker<'a, '_> {
             Type::Intersection(ts) => ts.iter().all(|t| matches!(t, Type::Object(..))),
             _ => false,
         };
+        // ClassReflection::hasInstanceProperty() asks the properties extensions (`@mixin` and Larastan's among them)
+        // only for a class that allows dynamic properties; `@require-extends` answers either way
         let extended = || {
-            self.mixins(k)
-                .iter()
-                .any(|t| !resolved(t) || self.mixin_has_property(t, property))
+            let dynamic = property_access::allows_dynamic_properties(self, k);
+            dynamic
+                && self
+                    .mixins(k)
+                    .iter()
+                    .any(|t| !resolved(t) || self.mixin_has_property(t, property))
                 || xml
                 || self
                     .required(k)
                     .iter()
                     .any(|r| property_access::has_instance_property(self, r, property))
-                || (self.class_reflection_extensions()).any(|e| e.has_property(self, k, property))
+                || dynamic
+                    && (self.class_reflection_extensions())
+                        .any(|e| e.has_property(self, k, property))
         };
         if has || !is_static && extended() {
             return Tri::Yes;

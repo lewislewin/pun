@@ -1,6 +1,7 @@
 use foldhash::fast::RandomState;
 use indexmap::IndexSet;
 
+use mago_php_version::PHPVersion;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
 use mago_codex::reference::ReferenceOrigin;
@@ -311,7 +312,8 @@ fn resolve_saved_property(
     let object = receiver_type
         .and_then(|union| union.types.iter().find_map(|atomic| find_receiver_object(atomic, class)))
         .unwrap_or(&default_object);
-    let property = find_property_in_mixins(codebase, metadata, object, &metadata.mixins, reference.name)?;
+    let property =
+        find_property_in_mixins(codebase, PHPVersion::LATEST, metadata, object, &metadata.mixins, reference.name)?;
     let uncertain =
         !property.is_magic() && metadata.flags.is_final() && !codebase.method_exists(class.as_bytes(), b"__get");
     Some(with_declaration(property, property.is_magic(), uncertain))

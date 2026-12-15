@@ -1,0 +1,33 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "mixins.php",
+   "line": 45,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "mixins.php",
+   "line": 46,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "mixins.php",
+   "line": 47,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property MixinPropertiesDynamic\\Plain::$from.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "mixins.php",
+   "line": 48,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property MixinPropertiesDynamic\\OverPlain::$from.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  }
+ ]
+}

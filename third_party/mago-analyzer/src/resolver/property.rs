@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use mago_allocator::Arena;
 use mago_bytes::BytesDisplay;
 use mago_bytes::trim_start_byte;
+use mago_php_version::PHPVersion;
 use mago_codex::context::ScopeContext;
 use mago_codex::identifier::method::MethodIdentifier;
 use mago_codex::metadata::CodebaseMetadata;
@@ -12,6 +13,7 @@ use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
 use mago_codex::metadata::ttype::TypeMetadata;
 use mago_codex::misc::GenericParent;
+use mago_codex::symbol::SymbolKind;
 use mago_codex::ttype::TType;
 use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::ttype::atomic::generic::TGenericParameter;
@@ -1177,11 +1179,20 @@ where
         // or auth model (Larastan's ContractsMethodsExtension and AuthsMethodsExtension), which finds methods only
         let mixins: Vec<_> =
             class_metadata.mixins.iter().filter(|mixin| mixin.span != class_metadata.span).cloned().collect();
-        if !mixins.is_empty() {
+        // Pun: PHPStan's ClassReflection::hasInstanceProperty() asks MixinPropertiesClassReflectionExtension only for a
+        // class that allows dynamic properties
+        if !mixins.is_empty()
+            && allows_dynamic_properties(context.codebase, class_metadata, context.settings.version, &mut Vec::new())
+        {
             // Try to find property in mixin types
-            if let Some(resolution) =
-                find_property_in_mixins(context.codebase, class_metadata, object, &mixins, prop_name)
-            {
+            if let Some(resolution) = find_property_in_mixins(
+                context.codebase,
+                context.settings.version,
+                class_metadata,
+                object,
+                &mixins,
+                prop_name,
+            ) {
                 if check_deprecation && !block_context.is_enclosing_scope_deprecated() {
                     report_deprecated_property(
                         context,
@@ -2164,6 +2175,7 @@ fn type_has_property_assertion(intersection_types: Option<&[TAtomic]>, property_
 /// using the outer_object's type_parameters.
 pub(crate) fn find_property_in_mixins<'ctx>(
     codebase: &'ctx CodebaseMetadata,
+    version: PHPVersion,
     class_metadata: &ClassLikeMetadata,
     outer_object: &TObject,
     mixins: &[TypeMetadata],
@@ -2173,12 +2185,12 @@ pub(crate) fn find_property_in_mixins<'ctx>(
         for mixin_atomic in mixin_type.type_union.types.as_ref() {
             match mixin_atomic {
                 TAtomic::Object(TObject::Named(named)) => {
-                    if let Some(result) = find_property_in_single_mixin(codebase, named.name, prop_name) {
+                    if let Some(result) = find_property_in_single_mixin(codebase, version, named.name, prop_name) {
                         return Some(result);
                     }
                 }
                 TAtomic::Object(TObject::Enum(enum_type)) => {
-                    if let Some(result) = find_property_in_single_mixin(codebase, enum_type.name, prop_name) {
+                    if let Some(result) = find_property_in_single_mixin(codebase, version, enum_type.name, prop_name) {
                         return Some(result);
                     }
                 }
@@ -2201,7 +2213,7 @@ pub(crate) fn find_property_in_mixins<'ctx>(
                                 _ => continue,
                             };
 
-                            if let Some(result) = find_property_in_single_mixin(codebase, class_name, prop_name) {
+                            if let Some(result) = find_property_in_single_mixin(codebase, version, class_name, prop_name) {
                                 return Some(result);
                             }
                             resolved = true;
@@ -2218,7 +2230,7 @@ pub(crate) fn find_property_in_mixins<'ctx>(
                             };
 
                             if let Some(result) =
-                                find_property_in_single_mixin(codebase, constraint_class_name, prop_name)
+                                find_property_in_single_mixin(codebase, version, constraint_class_name, prop_name)
                             {
                                 return Some(result);
                             }
@@ -2236,13 +2248,71 @@ pub(crate) fn find_property_in_mixins<'ctx>(
 /// Searches for a property in a single mixin class.
 fn find_property_in_single_mixin(
     codebase: &CodebaseMetadata,
+    version: PHPVersion,
     mixin_class_name: Word,
     prop_name: Word,
 ) -> Option<DeclaredProperty<'_>> {
+    thread_local! {
+        static IN_PROCESS: std::cell::RefCell<Vec<(Word, Word)>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
     let mixin_metadata = codebase.get_class_like(mixin_class_name.as_bytes())?;
     // Mixin access is always external, so a non-public real property defers to a magic
     // `@property*` annotation when the mixin class documents one.
-    resolve_property_for_external_access(codebase, mixin_metadata, prop_name)
+    if let Some(found) = resolve_property_for_external_access(codebase, mixin_metadata, prop_name) {
+        return Some(found);
+    }
+    // Pun: hasInstanceProperty() on the mixin asks its own extensions, so a mixin's own `@mixin` answers too
+    // (Model's Eloquent Builder reads Query\Builder's `$from`). MixinPropertiesClassReflectionExtension's
+    // `$inProcess` stops a cycle.
+    let key = (mixin_metadata.name, prop_name);
+    if IN_PROCESS.with_borrow(|p| p.contains(&key))
+        || !allows_dynamic_properties(codebase, mixin_metadata, version, &mut Vec::new())
+    {
+        return None;
+    }
+    let mixins: Vec<_> =
+        mixin_metadata.mixins.iter().filter(|mixin| mixin.span != mixin_metadata.span).cloned().collect();
+    if mixins.is_empty() {
+        return None;
+    }
+    IN_PROCESS.with_borrow_mut(|p| p.push(key));
+    let outer = TObject::Named(TNamedObject::new(mixin_metadata.name));
+    let found = find_property_in_mixins(codebase, version, mixin_metadata, &outer, &mixins, prop_name);
+    IN_PROCESS.with_borrow_mut(|p| p.retain(|k| *k != key));
+    found
+}
+
+/// Pun: PHPStan's ClassReflection::allowsDynamicProperties().
+pub(crate) fn allows_dynamic_properties(
+    codebase: &CodebaseMetadata,
+    class: &ClassLikeMetadata,
+    version: PHPVersion,
+    seen: &mut Vec<Word>,
+) -> bool {
+    if class.kind == SymbolKind::Enum {
+        return false;
+    }
+    if !version.is_at_least(8, 2, 0) {
+        return true;
+    }
+    let name = class.name.as_bytes();
+    if [b"__get".as_slice(), b"__set", b"__isset"].iter().any(|m| codebase.method_exists(name, m)) {
+        return true;
+    }
+    seen.push(class.name);
+    if class.require_extends.iter().any(|required| {
+        !seen.contains(required)
+            && codebase
+                .get_class_like(required.as_bytes())
+                .is_some_and(|r| allows_dynamic_properties(codebase, r, version, seen))
+    }) {
+        return true;
+    }
+    if class.flags.is_readonly() {
+        return false;
+    }
+    // `#[AllowDynamicProperties]` on the class or a parent, stdClass's included
+    class.flags.allows_dynamic_properties()
 }
 
 /// Searches for a property in intersection types of a named object.
