@@ -1225,7 +1225,13 @@ where
         });
         artifacts.closure_bind_scope = provided_closure_this
             .as_ref()
-            .and_then(closure_this_bind_scope)
+            // The closure is bound with its `$this` class as scope, so it reads that class's protected members
+            .and_then(|this_type| {
+                closure_this_bind_scope(this_type).map(|scope| ClosureBindScope {
+                    class_name: extract_class_name_from_type(this_type),
+                    ..scope
+                })
+            })
             .or_else(|| parameter.and_then(|(_, p)| p.get_closure_this_type()).and_then(|closure_this_type| {
                 // Resolve `self`/`static` and class-level context, then bind any method templates
                 // (e.g. a trait template `T` mapped to `self<...>` via `@use`).
