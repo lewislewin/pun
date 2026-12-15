@@ -45,12 +45,7 @@ struct Contexts<'s> {
 impl Contexts<'_> {
     fn allow(&mut self, e: &Expression) {
         let e = unparen(e);
-        // PHPStan rewrites `?->` into a new `->` fetch that its isset/`??`/empty() context does not mark, so an
-        // undefined property behind `?->` is reported there; the chain before it is still allowed
-        if !matches!(
-            e,
-            Expression::ArrayAppend(_) | Expression::Access(Access::NullSafeProperty(_))
-        ) {
+        if !matches!(e, Expression::ArrayAppend(_)) {
             self.state.allowed.insert(key(e.span()));
         }
         match e {
@@ -801,8 +796,9 @@ pub(super) fn null_safe_read(c: &mut Checker, p: &NullSafePropertyAccess) {
             "property.nameNotString",
         );
     }
-    let allowed = c.property_access.allowed.contains(&key(p.span()));
-    super::types::property_fetch(c, p.span(), p.object, &p.property, true, Some(allowed));
+    // PHPStan rewrites `?->` into a new `->` fetch that its isset/`??`/empty() context does not mark, so an undefined
+    // property behind `?->` is reported there (the nullsafe rules still see the fetch as allowed)
+    super::types::property_fetch(c, p.span(), p.object, &p.property, true, Some(false));
 }
 
 pub(super) fn static_read(c: &mut Checker, p: &StaticPropertyAccess) {
