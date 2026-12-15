@@ -381,6 +381,10 @@ impl crate::AnalyseExtension for Larastan {
         names: &mago_names::ResolvedNames<'_>,
     ) {
         registry.register_method_provider(Macros(Arc::clone(&self.app), Arc::clone(&self.macros)));
+        registry.register_method_provider(macros::FacadeRoots(
+            Arc::clone(&self.app),
+            Arc::clone(&self.macros),
+        ));
         if self.switches.contains(LarastanSwitches::CHECK_CONFIG_TYPES) {
             registry.register_function_provider(ConfigTypes(Arc::clone(&self.configs)));
             registry.register_method_provider(ConfigTypes(Arc::clone(&self.configs)));

@@ -193,6 +193,19 @@ impl Macros {
                 read_files.read(path);
             }
         }
+        // An app's or package's own facade: its accessor names its root (FacadesMethodsClassReflectionExtension)
+        let facades: Vec<PathBuf> = (analysed.iter().chain(scanned))
+            .filter(|path| !seen.contains(*path))
+            .filter(|path| {
+                std::fs::read(path).is_ok_and(|bytes| {
+                    bytes
+                        .windows(b"getFacadeAccessor".len())
+                        .any(|w| w == b"getFacadeAccessor")
+                })
+            })
+            .cloned()
+            .collect();
+        read_files.read_all(facades, &mut seen);
         // A package's mixin (Filament's `Testable::mixin(new TestsActions)` in its provider) sits where Composer's
         // PSR-4 autoloading finds it.
         let unread: HashSet<String> = (read_files.registrations.iter())

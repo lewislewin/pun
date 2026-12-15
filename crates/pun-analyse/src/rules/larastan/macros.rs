@@ -114,3 +114,62 @@ pub(crate) fn macro_method(
         .get(&homes, &String::from_utf8_lossy(method))
         .cloned()
 }
+
+static FACADE_ROOTS_META: ProviderMeta = ProviderMeta::new(
+    "pun-larastan-facade-roots",
+    "pun-larastan-facade-roots",
+    "Larastan's facade roots",
+);
+
+/// FacadesMethodsClassReflectionExtension: a facade's static call that neither the facade nor its `@method` tags
+/// declare is its root's public method, the root being what the facade's accessor resolves to in the container
+/// (`getFacadeAccessor()` returning `Factory::class` is that class, or what it is bound to).
+pub(crate) struct FacadeRoots(pub(crate) Arc<App>, pub(crate) Arc<Registered>);
+
+impl Provider for FacadeRoots {
+    fn meta() -> &'static ProviderMeta {
+        &FACADE_ROOTS_META
+    }
+}
+
+impl MethodReturnTypeProvider for FacadeRoots {
+    fn targets() -> &'static [MethodTarget] {
+        static TARGETS: [MethodTarget; 1] = [MethodTarget::any_class(b"*")];
+        &TARGETS
+    }
+
+    fn get_return_type(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        class: &[u8],
+        method: &[u8],
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        let codebase = context.codebase();
+        if !codebase.is_instance_of(class, b"Illuminate\\Support\\Facades\\Facade")
+            || codebase.method_exists(class, method)
+        {
+            return None;
+        }
+        let facade = codebase.get_class_like(class)?;
+        let root = self.1.facade_root(
+            &self.0,
+            &String::from_utf8_lossy(facade.original_name.as_bytes()),
+        )?;
+        let root = codebase.get_class_like(root.as_bytes())?;
+        if !codebase
+            .get_declaring_method(root.name.as_bytes(), method)
+            .and_then(|m| m.method_metadata.as_ref())
+            .is_some_and(|m| m.visibility.is_public())
+        {
+            return None;
+        }
+        super::forwards::method_type(
+            codebase,
+            root.name.as_bytes(),
+            &TNamedObject::new(root.original_name),
+            method,
+            Some((context, invocation)),
+        )
+    }
+}
