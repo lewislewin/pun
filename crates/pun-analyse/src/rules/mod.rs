@@ -296,6 +296,8 @@ pub(crate) struct Checker<'a, 'arena> {
     level: u8,
     switches: driver::Switches,
     larastan: Option<&'a Larastan>,
+    /// Whether pest-plugin-phpstan's extensions are on.
+    pest: bool,
     universal_object_crates: &'a [String],
     type_coverage: Option<&'a TypeCoverage>,
     larastan_state: larastan::State,
