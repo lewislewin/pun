@@ -246,13 +246,21 @@ pub(super) fn factory_method(
     }
     let name = String::from_utf8_lossy(method).into_owned();
     let original = if codebase.method_exists(class, method) {
-        super::forwards::method_type(
+        let untyped = codebase
+            .get_declaring_method(class, method)
+            .is_some_and(|f| f.return_type_metadata.is_none());
+        match super::forwards::method_type(
             codebase,
             class,
             factory,
             method,
             Some((context, invocation)),
-        )?
+        ) {
+            Some(ty) => ty,
+            // A method without a return type returns `mixed`
+            None if untyped => mago_codex::ttype::get_mixed(),
+            None => return None,
+        }
     } else if has_magic_method(codebase, factory, &name) {
         object(codebase.get_class_like(class)?.original_name)
     } else {
@@ -294,8 +302,11 @@ pub(super) fn factory_method(
         }
         _ => {}
     }
+    // `$originalReturnType->isSuperTypeOf($calledOnType)->yes()`: an untyped (`mixed`) or `object` return holds the
+    // factory as well as `static` does
     let returns_factory = !original.types.is_empty()
-        && original.types.iter().all(|t| matches!(t, TAtomic::Object(TObject::Named(n)) if is(codebase, class, n.name.as_bytes())));
+        && (original.types.iter().any(|t| t.is_mixed() || matches!(t, TAtomic::Object(TObject::Any)))
+            || original.types.iter().all(|t| matches!(t, TAtomic::Object(TObject::Named(n)) if is(codebase, class, n.name.as_bytes()))));
     if returns_factory {
         return factory_type(codebase, invocation, class, single);
     }
