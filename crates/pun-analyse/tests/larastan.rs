@@ -263,6 +263,15 @@ fn larastan_switches_from_the_config() {
 }
 
 fn oracle_case(dir: &Path, larastan: Larastan, prefix: &str) {
+    oracle_case_at(
+        dir,
+        larastan,
+        prefix,
+        Project::new(Vec::new(), Vec::new()).level,
+    );
+}
+
+fn oracle_case_at(dir: &Path, larastan: Larastan, prefix: &str, level: u8) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan");
     let expected: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap()).unwrap();
@@ -288,6 +297,7 @@ fn oracle_case(dir: &Path, larastan: Larastan, prefix: &str) {
     files.sort();
     let mut project = Project::new(files, scanned(&root));
     project.larastan = Some(larastan);
+    project.level = level;
     let got: BTreeSet<_> = run(&project)
         .unwrap()
         .into_iter()
@@ -474,5 +484,18 @@ fn larastan_views_and_translations() {
             .unwrap()
             .iter()
             .all(|e| !e.identifier.starts_with("larastan."))
+    );
+}
+
+#[test]
+fn larastan_magic_this_property() {
+    // Larastan leaves `reportMagicProperties` as the level sets it: `$this->colour` on a class with `__get` is
+    // undefined from level 1, as on any other class. Expected output from PHPStan 2.3.5 with Larastan 3.14.0.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/larastan");
+    oracle_case_at(
+        &root.join("data/MagicThis"),
+        Larastan::new(&root.join("application")),
+        "property.notFound",
+        6,
     );
 }

@@ -1,0 +1,16 @@
+{
+ "errors": [
+  {
+   "file": "MagicThis.php",
+   "line": 14,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property MagicThis\\Delegating::$colour."
+  },
+  {
+   "file": "MagicThis.php",
+   "line": 22,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property MagicThis\\Plain::$colour."
+  }
+ ]
+}

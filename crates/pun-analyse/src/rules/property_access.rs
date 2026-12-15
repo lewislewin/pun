@@ -758,7 +758,8 @@ fn check(c: &mut Checker, p: &PropertyAccess, write: bool) {
     if c.has_expression_type(name) {
         return;
     }
-    if (c.level == 0 || c.larastan.is_some())
+    // `reportMagicProperties` is off only at level 0; Larastan leaves it as the level sets it
+    if c.level == 0
         && (has_native_method(c, class, "__get") || has_native_method(c, class, "__set"))
     {
         return;
