@@ -2,6 +2,7 @@
 
 use mago_codex::identifier::function_like::FunctionLikeIdentifier;
 use mago_codex::ttype::union::TUnion;
+use mago_span::Span;
 
 use crate::plugin::context::ProviderContext;
 use crate::plugin::provider::Provider;
@@ -15,4 +16,16 @@ pub trait ClosureThisProvider: Provider {
         function_like: &FunctionLikeIdentifier,
         parameter: &[u8],
     ) -> Option<TUnion>;
+
+    /// The type `$this` has in the closures inside an argument passed as `parameter` that is not itself a closure,
+    /// in the call at `call`.
+    fn get_argument_closure_this_type(
+        &self,
+        _context: &ProviderContext<'_, '_, '_>,
+        _function_like: &FunctionLikeIdentifier,
+        _parameter: &[u8],
+        _call: Span,
+    ) -> Option<TUnion> {
+        None
+    }
 }

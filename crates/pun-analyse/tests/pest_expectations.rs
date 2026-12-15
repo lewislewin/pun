@@ -9,9 +9,29 @@ use serde_json::Value;
 // expectations.php against the real Pest classes (pest.stub.php copies the parts it calls).
 #[test]
 fn expectation_types() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/pest-expectation-types");
+    assert_matches_oracle("pest-expectation-types", "expectations.php", "expected-phpstan.json");
+}
+
+// WithDatasetClosureNodeVisitor and WithClosureThisTypeExtension: the closures inside a `with()` argument of a
+// `test()` or `it()` chain are bound to the test case, but not a static one, nor one outside such a chain. Expected
+// output from PHPStan 2.3.5 with pest-plugin-phpstan 5.3.1 at level 6, on datasets.php against the real PHPUnit and
+// Pest classes (pest.stub.php copies the parts it calls).
+#[test]
+fn dataset_closures() {
+    assert_matches_oracle("pest-test-case", "datasets.php", "expected-datasets.json");
+}
+
+// TestFunctionReturnTypeExtension: `test()` with no arguments, in a file bound to a test case class, is `$this` in a
+// test and the bound class elsewhere. Expected output as for `dataset_closures`, on bare-test.php.
+#[test]
+fn bare_test_function() {
+    assert_matches_oracle("pest-test-case", "bare-test.php", "expected-bare-test.json");
+}
+
+fn assert_matches_oracle(fixture: &str, file: &str, expected: &str) {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(fixture);
     let oracle: Value =
-        serde_json::from_slice(&std::fs::read(root.join("expected-phpstan.json")).unwrap())
+        serde_json::from_slice(&std::fs::read(root.join(expected)).unwrap())
             .unwrap();
     let want: Vec<_> = (oracle["errors"].as_array().unwrap().iter())
         .map(|e| {
@@ -21,10 +41,7 @@ fn expectation_types() {
             )
         })
         .collect();
-    let mut project = Project::new(
-        vec![root.join("expectations.php")],
-        vec![root.join("pest.stub.php")],
-    );
+    let mut project = Project::new(vec![root.join(file)], vec![root.join("pest.stub.php")]);
     project.level = 6;
     project.pest = Some(Pest::default());
     project.universal_object_crates = vec![

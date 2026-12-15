@@ -1,0 +1,39 @@
+{
+  "errors": [
+    {
+      "line": 21,
+      "message": "Call to an undefined method PestDatasets\\Base::missing().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 23,
+      "message": "Undefined variable: $this",
+      "identifier": "variable.undefined"
+    },
+    {
+      "line": 24,
+      "message": "Call to an undefined method PestDatasets\\Base::deeper().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 29,
+      "message": "Call to an undefined method PestDatasets\\Base::direct().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 33,
+      "message": "Call to an undefined method PestDatasets\\Base::chained().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 38,
+      "message": "Call to an undefined method PestDatasets\\Base::described().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 45,
+      "message": "Undefined variable: $this",
+      "identifier": "variable.undefined"
+    }
+  ]
+}

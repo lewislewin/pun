@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use mago_allocator::LocalArena;
+use mago_analyzer::plugin::context::InvocationInfo;
+use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
 use mago_analyzer::plugin::{
     ClosureThisProvider, ExpressionHook, HookContext, HookResult, PluginRegistry, Provider,
     ProviderContext, ProviderMeta,
@@ -59,6 +61,8 @@ pub struct Pest {
 pub(crate) struct TestCase {
     pub class: String,
     pub traits: Vec<String>,
+    /// Whether a binding names the class, rather than it being PHPUnit's by default.
+    pub class_bound: bool,
 }
 
 impl TestCase {
@@ -178,6 +182,7 @@ impl Pest {
             }
         }
         TestCase {
+            class_bound: !classes.is_empty(),
             class: classes
                 .into_iter()
                 .next()
@@ -403,8 +408,9 @@ fn binds_test_case(function_like: &FunctionLikeIdentifier) -> bool {
     }
 }
 
-/// `TestClosureThisTypeExtension`, `WithClosureThisTypeExtension` and `UsesHookClosureThisTypeExtension`.
-struct ClosureThis(TUnion);
+/// `TestClosureThisTypeExtension`, `WithClosureThisTypeExtension` and `UsesHookClosureThisTypeExtension`, with the
+/// spans of the file's `test()`/`it()` chains' `with()` calls (`WithDatasetClosureNodeVisitor`).
+struct ClosureThis(TUnion, HashSet<Span>);
 
 impl Provider for ClosureThis {
     fn meta() -> &'static ProviderMeta {
@@ -426,6 +432,97 @@ impl ClosureThisProvider for ClosureThis {
     ) -> Option<TUnion> {
         binds_test_case(function_like).then(|| self.0.clone())
     }
+
+    /// `WithDatasetClosureNodeVisitor` wraps each argument of a test's `with()` that holds a closure in a closure,
+    /// which `WithClosureThisTypeExtension` binds to the test case, so the closures inside it inherit its `$this`.
+    fn get_argument_closure_this_type(
+        &self,
+        _: &ProviderContext<'_, '_, '_>,
+        _: &FunctionLikeIdentifier,
+        _: &[u8],
+        call: Span,
+    ) -> Option<TUnion> {
+        self.1.contains(&call).then(|| self.0.clone())
+    }
+}
+
+/// `TestFunctionReturnTypeExtension`: `test()` with no arguments, in a file a binding gives a test case class, is
+/// `$this` when that is a test case, and the bound test case otherwise.
+struct BareTest(TUnion);
+
+impl Provider for BareTest {
+    fn meta() -> &'static ProviderMeta {
+        static META: ProviderMeta = ProviderMeta::new(
+            "pun-pest-bare-test",
+            "Pest test()",
+            "Types test() with no arguments as the test case",
+        );
+        &META
+    }
+}
+
+impl FunctionReturnTypeProvider for BareTest {
+    fn targets() -> FunctionTarget {
+        FunctionTarget::Exact(b"test")
+    }
+
+    fn get_return_type(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        if !invocation.arguments().is_empty() {
+            return None;
+        }
+        if let Some(this) = context.get_variable_type(b"$this")
+            && !this.possibly_undefined()
+            && !this.types.is_empty()
+            && this.types.iter().all(|t| match t {
+                TAtomic::Object(TObject::Named(n)) => context.is_instance_of(n.name.as_bytes(), TEST_CASE.as_bytes()),
+                _ => false,
+            })
+        {
+            return Some((**this).clone());
+        }
+        Some(self.0.clone())
+    }
+}
+
+/// `WithDatasetClosureNodeVisitor::isPestTestChain()`: the spans of the `with()` calls on a chain that starts with
+/// `test()` or `it()`.
+fn dataset_calls(program: &Program<'_>) -> HashSet<Span> {
+    struct Datasets(HashSet<Span>);
+    impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Datasets {
+        fn walk_in_method_call(&mut self, call: &'ast MethodCall<'arena>, (): &mut ()) {
+            let ClassLikeMemberSelector::Identifier(name) = &call.method else {
+                return;
+            };
+            if name.value != b"with" {
+                return;
+            }
+            let mut root = call.object;
+            loop {
+                match root {
+                    Expression::Call(Call::Method(m)) => root = m.object,
+                    Expression::Parenthesized(p) => root = p.expression,
+                    _ => break,
+                }
+            }
+            let Expression::Call(Call::Function(f)) = root else {
+                return;
+            };
+            let Expression::Identifier(id) = f.function else {
+                return;
+            };
+            let name = id.value().rsplit(|b| *b == b'\\').next().unwrap_or_default();
+            if name == b"test" || name == b"it" {
+                self.0.insert(call.span());
+            }
+        }
+    }
+    let mut datasets = Datasets(HashSet::new());
+    datasets.walk_program(program, &mut ());
+    datasets.0
 }
 
 /// `PestHookPropertyReader::parseTestFile()`: the right-hand sides of the `$this->name = ...` statements in the
@@ -631,7 +728,10 @@ impl crate::AnalyseExtension for Pest {
         names: &ResolvedNames<'_>,
     ) {
         let test_case = self.test_case(codebase, file, program, names);
-        registry.register_closure_this_provider(ClosureThis(test_case.this_type()));
+        registry.register_closure_this_provider(ClosureThis(test_case.this_type(), dataset_calls(program)));
+        if test_case.class_bound {
+            registry.register_function_provider(BareTest(test_case.this_type()));
+        }
         let assignments = hook_assignments(program);
         if !assignments.is_empty() {
             registry.register_expression_hook(HookProperties {

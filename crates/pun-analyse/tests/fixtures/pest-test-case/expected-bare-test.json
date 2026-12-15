@@ -1,0 +1,19 @@
+{
+  "errors": [
+    {
+      "line": 16,
+      "message": "Call to an undefined method PestBareTest\\Base::missing().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 22,
+      "message": "Call to an undefined method PestBareTest\\Base::other().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 25,
+      "message": "Call to an undefined method PestBareTest\\Base::outside().",
+      "identifier": "method.notFound"
+    }
+  ]
+}

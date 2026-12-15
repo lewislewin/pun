@@ -1558,6 +1558,28 @@ impl PluginRegistry {
             .find_map(|provider| provider.get_closure_this_type(&context, function_like, parameter))
     }
 
+    /// The first closure `$this` provider's type for the closures inside a non-closure argument passed as
+    /// `parameter` (`$name`).
+    pub(crate) fn get_argument_closure_this_type<'ctx>(
+        &self,
+        codebase: &'ctx CodebaseMetadata,
+        source_file: &'ctx File,
+        block_context: &BlockContext<'ctx>,
+        artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
+        invocation: &Invocation<'ctx, '_, '_>,
+        parameter: &[u8],
+    ) -> Option<TUnion> {
+        if self.closure_this_providers.is_empty() {
+            return None;
+        }
+        let function_like = invocation.target.get_function_like_identifier()?;
+        let context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
+        self.closure_this_providers.iter().find_map(|provider| {
+            provider.get_argument_closure_this_type(&context, function_like, parameter, invocation.span)
+        })
+    }
+
     /// Returns a provider result for a function or method invocation.
     ///
     /// External provider failures are logged and preserve the native return type.

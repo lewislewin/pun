@@ -896,7 +896,28 @@ where
             }
             (passed_to_type, _) => passed_to_type,
         };
-        analyze_and_store_argument_type(
+        // A provider can bind `$this` in the closures inside an argument that is not itself a closure
+        // (pest-plugin-phpstan's WithDatasetClosureNodeVisitor wraps such a `with()` argument in one)
+        let argument_bind_scope = parameter
+            .and_then(|(_, parameter)| parameter.get_name())
+            .and_then(|name| {
+                context.plugin_registry.get_argument_closure_this_type(
+                    context.codebase,
+                    context.source_file,
+                    block_context,
+                    artifacts,
+                    context.settings,
+                    invocation,
+                    name.0.as_bytes(),
+                )
+            })
+            .and_then(|this_type| {
+                closure_this_bind_scope(&this_type)
+                    .map(|scope| ClosureBindScope { class_name: extract_class_name_from_type(&this_type), ..scope })
+            });
+        let outer_bind_scope =
+            argument_bind_scope.is_some().then(|| std::mem::replace(&mut artifacts.closure_bind_scope, argument_bind_scope));
+        let analyzed = analyze_and_store_argument_type(
             context,
             block_context,
             artifacts,
@@ -909,7 +930,11 @@ where
             call_context,
             arguments.reference_context(&argument, *argument_offset),
             arguments.expression_issues.as_mut(),
-        )?;
+        );
+        if let Some(outer) = outer_bind_scope {
+            artifacts.closure_bind_scope = outer;
+        }
+        analyzed?;
         if matches!(crate::utils::misc::unwrap_expression(argument_expression), Expression::Instantiation(_))
             && let Some((argument_type, _)) = &mut analyzed_argument_types[*argument_offset]
             && let Some((_, parameter_ref)) = parameter
