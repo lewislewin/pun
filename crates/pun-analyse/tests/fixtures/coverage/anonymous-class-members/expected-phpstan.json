@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "members.php",
+   "line": 32,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: string",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 34,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: int",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 35,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function AnonymousClassMembers\\takesInt expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 36,
+   "identifier": "argument.type",
+   "message": "Parameter #1 $value of function AnonymousClassMembers\\takesInt expects int, string given.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 38,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property AnonymousClassMembers\\Named@anonymous/members.php:18::$missing.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "members.php",
+   "line": 38,
+   "identifier": "expr.resultUnused",
+   "message": "Expression \"$object->missing\" on a separate line does not do anything.",
+   "tip": null
+  },
+  {
+   "file": "members.php",
+   "line": 39,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method AnonymousClassMembers\\Named@anonymous/members.php:18::missing().",
+   "tip": null
+  }
+ ]
+}
