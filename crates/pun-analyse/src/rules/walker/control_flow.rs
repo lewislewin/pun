@@ -201,6 +201,16 @@ impl<'arena> Checker<'_, 'arena> {
         self.walk_expression(m.expression, c);
         let on_true = matches!(m.expression, Expression::Literal(Literal::True(_)));
         let assignments = self.assign.expressions.clone();
+        // Each arm's scope specifies the subject (`$subject === $condition`, or the condition itself on `true`),
+        // and the default arm's every condition being false; the scope after the match joins the arms' scopes,
+        // as MutatingScope does, so a fetch every arm specifies keeps its type
+        let subject = if on_true {
+            Vec::new()
+        } else {
+            self.truthy(m.expression)
+        };
+        let mut defaults = Vec::new();
+        let mut paths = Vec::new();
         for arm in &m.arms {
             self.assign.expressions.clone_from(&assignments);
             match arm {
@@ -208,24 +218,39 @@ impl<'arena> Checker<'_, 'arena> {
                     for cond in &arm.conditions {
                         self.walk_expression(cond, c);
                     }
-                    let extra = match (
-                        on_true,
-                        arm.conditions.iter().collect::<Vec<_>>().as_slice(),
-                    ) {
-                        (true, [one]) => self.truthy(one),
-                        _ => Vec::new(),
+                    let extra = if on_true {
+                        let mut each = arm.conditions.iter().map(|cond| self.truthy(cond));
+                        let first = each.next().unwrap_or_default();
+                        let rest: Vec<_> = each.collect();
+                        for cond in &arm.conditions {
+                            defaults.extend(self.falsy(cond));
+                        }
+                        first
+                            .into_iter()
+                            .filter(|g| rest.iter().all(|r| r.contains(g)))
+                            .collect()
+                    } else {
+                        subject.clone()
                     };
                     self.mark_top_level(arm.expression);
-                    self.with_guards(extra, |s| s.walk_expression(arm.expression, &mut ()));
+                    paths.push(self.guarded_expression(extra, arm.expression));
                 }
                 MatchArm::Default(arm) => {
                     self.mark_top_level(arm.expression);
-                    self.walk_expression(arm.expression, c);
+                    let extra = if on_true {
+                        std::mem::take(&mut defaults)
+                    } else {
+                        subject.clone()
+                    };
+                    paths.push(self.guarded_expression(extra, arm.expression));
                 }
             }
         }
         if m.arms.len() > 1 {
             self.assign.expressions.clear();
+        }
+        if !paths.is_empty() {
+            self.join_expression_guards(&paths);
         }
     }
 
