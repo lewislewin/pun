@@ -195,16 +195,8 @@ impl Analyse {
                 set(&mut p, name, json(v));
             }
         }
-        // pest-plugin-phpstan's extension.neon adds `PHPUnit\Framework\TestCase` to universalObjectCratesClasses
         if self.ecosystems.contains(&&crate::extensions::PEST) {
-            let mut crates = match get(&p, "universalObjectCratesClasses") {
-                Some(Value::Array(a)) => a.clone(),
-                _ => Array::new(),
-            };
-            crates.push(Value::str("PHPUnit\\Framework\\TestCase"));
-            set(&mut p, "universalObjectCratesClasses", Value::Array(crates));
-            // its type extensions: the test case a test's closures are bound to, and its `beforeEach()` properties
-            set(&mut p, "pest.closureThis", Value::Bool(true));
+            pest_parameters(&mut p);
         }
         p
     }
@@ -406,4 +398,17 @@ fn set(p: &mut Array, dotted: &str, value: Value) {
             p.set(Key::from(head), Value::Array(inner));
         }
     }
+}
+
+/// pest-plugin-phpstan's extension.neon adds `PHPUnit\Framework\TestCase` to universalObjectCratesClasses, and its
+/// type extensions bind a test's closures to the test case and type its `beforeEach()` properties.
+fn pest_parameters(p: &mut Array) {
+    let mut crates = match get(p, "universalObjectCratesClasses") {
+        Some(Value::Array(a)) => a.clone(),
+        _ => Array::new(),
+    };
+    crates.push(Value::str("PHPUnit\\Framework\\TestCase"));
+    set(p, "universalObjectCratesClasses", Value::Array(crates));
+    // its type extensions: the test case a test's closures are bound to, and its `beforeEach()` properties
+    set(p, "pest.closureThis", Value::Bool(true));
 }

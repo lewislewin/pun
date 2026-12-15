@@ -469,7 +469,7 @@ fn hook_assignments(program: &Program<'_>) -> HashMap<Span, String> {
                 }
                 return;
             };
-            for statement in closure.body.statements.iter() {
+            for statement in &closure.body.statements {
                 match statement {
                     Statement::Expression(e) => self.assignment(e.expression),
                     Statement::Return(r) => {
