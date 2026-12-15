@@ -4,6 +4,9 @@ use crate::reference::ReferenceSource;
 use crate::reference::SymbolReferences;
 use crate::symbol::Symbols;
 use crate::ttype::TType;
+use crate::ttype::atomic::TAtomic;
+use crate::ttype::atomic::object::TObject;
+use crate::ttype::atomic::reference::TReference;
 use crate::ttype::atomic::populate_atomic_type;
 use crate::ttype::union::populate_union_type;
 use mago_word::Word;
@@ -62,6 +65,23 @@ pub fn populate_function_like_metadata(
 
         for attribute_metadata in &parameter_metadata.attributes {
             add_attribute_reference(symbol_references, reference_source, attribute_metadata.name, None);
+        }
+
+        // Pun: TypehintHelper::decideType() keeps a PHPDoc type only when the native type is its supertype for
+        // certain, which it is not for a class that doesn't exist (`maybe`): a native class type governs then
+        if let (Some(documented), Some(native)) =
+            (&parameter_metadata.type_metadata, &parameter_metadata.type_declaration_metadata)
+            && documented.from_docblock
+            && native.type_union.types.iter().all(|atomic| {
+                atomic.is_null() || matches!(atomic, TAtomic::Object(TObject::Named(object)) if !object.is_intersection())
+            })
+            && documented.type_union.types.iter().any(|atomic| match atomic {
+                TAtomic::Object(TObject::Named(object)) => !codebase_symbols.contains(object.name.to_ascii_lowercase()),
+                TAtomic::Reference(TReference::Symbol { name, .. }) => !codebase_symbols.contains(name.to_ascii_lowercase()),
+                _ => false,
+            })
+        {
+            parameter_metadata.type_metadata = Some(native.clone());
         }
     }
 

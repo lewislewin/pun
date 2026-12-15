@@ -1,0 +1,61 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "params.php",
+   "line": 21,
+   "identifier": "parameter.phpDocType",
+   "message": "PHPDoc tag @param for parameter $request with type Vendor\\Controllers\\Vendor\\Http\\Request is not subtype of native type Vendor\\Http\\Request.",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 21,
+   "identifier": "class.notFound",
+   "message": "Parameter $request of method Vendor\\Controllers\\Base::logout() has invalid type Vendor\\Controllers\\Vendor\\Http\\Request.",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 23,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Http\\Request",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 31,
+   "identifier": "parameter.phpDocType",
+   "message": "PHPDoc tag @param for parameter $request with type Vendor\\Controllers\\Missing|null is not subtype of native type Vendor\\Http\\Request|null.",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 31,
+   "identifier": "class.notFound",
+   "message": "Parameter $request of method Vendor\\Controllers\\Base::nullable() has invalid type Vendor\\Controllers\\Missing.",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 33,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Http\\Request|null",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 39,
+   "identifier": "class.notFound",
+   "message": "Parameter $request of method Vendor\\Controllers\\Child::logout() has invalid type Vendor\\Controllers\\Vendor\\Http\\Request.",
+   "tip": null
+  },
+  {
+   "file": "params.php",
+   "line": 41,
+   "identifier": "phpstan.dumpType",
+   "message": "Dumped type: Vendor\\Http\\Request",
+   "tip": null
+  }
+ ]
+}
