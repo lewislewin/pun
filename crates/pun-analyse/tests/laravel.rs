@@ -102,3 +102,46 @@ fn model_attributes_from_migrations() {
 fn casts_method_when_parse_model_casts_method() {
     compare(dumped(true), expected("parseModelCastsMethod=true"));
 }
+
+// An accessor answers before the `@property` tag on `$this` too, whose fetch the analyzer remembers with flags of its
+// own: PHPStan 2.3.1 + Larastan 3.13.0 (trybe's shop) dump `void` for the typed accessor and `mixed` for the
+// untyped one, inside and outside the model (laravel-accessor-this/app/Wallet.php)
+#[test]
+fn accessor_over_tag_on_this() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/laravel-accessor-this");
+    let project = Project::new(
+        vec![root.join("app/Wallet.php")],
+        vec![
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/laravel/stubs/laravel.php"),
+        ],
+    );
+    let run = run_mago(
+        &project,
+        Some(Laravel {
+            root: &root,
+            parse_casts_method: false,
+            migrations: &[],
+            schemas: &[],
+        }),
+    )
+    .unwrap();
+    let mut got: BTreeMap<u64, String> = run
+        .dumped
+        .into_iter()
+        .map(|d| (u64::from(d.line), d.type_id))
+        .collect();
+    // Line 27: inside the model, the untyped accessor's `mixed` still gives way to the tag's type
+    assert_ne!(
+        got.remove(&27).as_deref(),
+        Some("mixed"),
+        "line 27 matches Larastan now: expect it below"
+    );
+    assert_eq!(
+        got,
+        BTreeMap::from([
+            (26, "void".to_string()),
+            (33, "void".to_string()),
+            (34, "mixed".to_string()),
+        ])
+    );
+}
