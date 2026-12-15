@@ -199,7 +199,7 @@ fn class_constant_named(c: &mut Checker, access: &ClassConstantAccess, constant_
             if visibility.is_public() {
                 return;
             }
-            let declaring = std::iter::once(&k.name)
+            let chain: Vec<_> = std::iter::once(&k.name)
                 .chain(k.all_parent_classes.iter())
                 .filter_map(|n| c.codebase.get_class_like(n.as_bytes()))
                 .filter(|a| {
@@ -207,7 +207,23 @@ fn class_constant_named(c: &mut Checker, access: &ClassConstantAccess, constant_
                         .get(&word(constant_name.as_bytes()))
                         .is_some_and(|m| m.span == span)
                 })
-                .last()
+                .collect();
+            // A class that uses the declaring trait itself has its own copy of the constant, even when a parent
+            // uses the trait too
+            let from_trait = |a: &&mago_codex::metadata::class_like::ClassLikeMetadata| {
+                a.used_traits.iter().any(|t| {
+                    c.codebase.get_class_like(t.as_bytes()).is_some_and(|t| {
+                        t.span.file_id == span.file_id
+                            && t.span.start.offset <= span.start.offset
+                            && span.end.offset <= t.span.end.offset
+                    })
+                })
+            };
+            let declaring = chain
+                .iter()
+                .find(|a| from_trait(a))
+                .or(chain.last())
+                .copied()
                 .unwrap_or(k);
             let declaring_display = c.display(declaring);
             let declaring_name = String::from_utf8_lossy(declaring.original_name.as_bytes());
