@@ -31,6 +31,17 @@ pub trait AnalyseExtension: Send + Sync {
     /// Registers one file's dynamic return type, type-specifying and expression extensions.
     fn register(&self, registry: &mut PluginRegistry, contents: &[u8], names: &ResolvedNames<'_>);
 
+    /// Registers one file's extensions that need the file itself: its path, or its syntax tree.
+    fn register_file(
+        &self,
+        _registry: &mut PluginRegistry,
+        _codebase: &CodebaseMetadata,
+        _file: &mago_database::file::File,
+        _program: &Program<'_>,
+        _names: &ResolvedNames<'_>,
+    ) {
+    }
+
     /// Changes the analyser's settings.
     fn settings(&self, settings: &mut Settings);
 

@@ -203,6 +203,8 @@ impl Analyse {
             };
             crates.push(Value::str("PHPUnit\\Framework\\TestCase"));
             set(&mut p, "universalObjectCratesClasses", Value::Array(crates));
+            // its type extensions: the test case a test's closures are bound to, and its `beforeEach()` properties
+            set(&mut p, "pest.closureThis", Value::Bool(true));
         }
         p
     }

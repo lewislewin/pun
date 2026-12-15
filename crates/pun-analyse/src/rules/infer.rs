@@ -252,7 +252,7 @@ fn observe_template_arguments<'arena>(
         php_version,
         ..
     } = *run;
-    let mut registry = super::return_types::registry(&file.contents, names, extensions);
+    let mut registry = super::return_types::registry(codebase, file, program, names, extensions);
     super::regex_shapes::register(&mut registry, php_version);
     registry.register_function_provider(super::ini_get::IniGet { php_version });
     registry.register_function_provider(super::mb_encoding::MbEncoding { php_version });
@@ -326,7 +326,7 @@ fn analyse_observed(run: &Run<'_, '_>, observed: Observed<'_>) -> Inferred {
     let children = children.spans;
     wanted.extend(children);
     wanted.extend(origins::dependencies(&origins, &wanted));
-    let mut registry = super::return_types::registry(&file.contents, names, extensions);
+    let mut registry = super::return_types::registry(codebase, file, program, names, extensions);
     super::regex_shapes::register(&mut registry, php_version);
     registry.register_function_provider(super::ini_get::IniGet { php_version });
     registry.register_function_provider(super::mb_encoding::MbEncoding { php_version });

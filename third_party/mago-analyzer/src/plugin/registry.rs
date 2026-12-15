@@ -76,6 +76,7 @@ use crate::plugin::hook::TraitDeclarationHook;
 use crate::plugin::provider::assertion::FunctionAssertionProvider;
 use crate::plugin::provider::assertion::InvocationAssertions;
 use crate::plugin::provider::assertion::MethodAssertionProvider;
+use crate::plugin::provider::closure_this::ClosureThisProvider;
 use crate::plugin::provider::function::FunctionReturnTypeProvider;
 use crate::plugin::provider::function::FunctionTarget;
 use crate::plugin::provider::method::MethodReturnTypeProvider;
@@ -150,6 +151,7 @@ pub struct PluginRegistry {
     enum_hooks: Vec<Box<dyn EnumDeclarationHook>>,
     function_decl_hooks: Vec<Box<dyn FunctionDeclarationHook>>,
     property_initialization_providers: Vec<Box<dyn PropertyInitializationProvider>>,
+    closure_this_providers: Vec<Box<dyn ClosureThisProvider>>,
     issue_filter_hooks: Vec<Box<dyn IssueFilterHook>>,
     function_assertion_exact: WordMap<Vec<usize>>,
     function_assertion_prefix: Vec<(Word, usize)>,
@@ -189,6 +191,7 @@ impl std::fmt::Debug for PluginRegistry {
             .field("enum_hooks", &self.enum_hooks.len())
             .field("function_decl_hooks", &self.function_decl_hooks.len())
             .field("property_initialization_providers", &self.property_initialization_providers.len())
+            .field("closure_this_providers", &self.closure_this_providers.len())
             .field("issue_filter_hooks", &self.issue_filter_hooks.len())
             .field("function_assertion_providers", &self.function_assertion_providers.len())
             .field("method_assertion_providers", &self.method_assertion_providers.len())
@@ -220,6 +223,7 @@ impl PluginRegistry {
             + self.program_hooks.len()
             + self.statement_hooks.len()
             + self.expression_hooks.len()
+            + self.closure_this_providers.len()
             + self.function_call_hooks.len()
             + self.method_call_hooks.len()
             + self.static_method_call_hooks.len()
@@ -542,6 +546,13 @@ impl PluginRegistry {
         H: StatementHook + 'static,
     {
         self.statement_hooks.push(Box::new(hook));
+    }
+
+    pub fn register_closure_this_provider<P>(&mut self, provider: P)
+    where
+        P: ClosureThisProvider + 'static,
+    {
+        self.closure_this_providers.push(Box::new(provider));
     }
 
     pub fn register_expression_hook<H>(&mut self, hook: H)
@@ -1524,6 +1535,27 @@ impl PluginRegistry {
                     provider.get_parameter_out_type(&context, &invocation, parameter)
                 }
             })
+    }
+
+    /// The first closure `$this` provider's type for an inline closure passed as `parameter` (`$name`).
+    pub(crate) fn get_closure_this_type<'ctx>(
+        &self,
+        codebase: &'ctx CodebaseMetadata,
+        source_file: &'ctx File,
+        block_context: &BlockContext<'ctx>,
+        artifacts: &AnalysisArtifacts,
+        settings: &'ctx Settings,
+        invocation: &Invocation<'ctx, '_, '_>,
+        parameter: &[u8],
+    ) -> Option<TUnion> {
+        if self.closure_this_providers.is_empty() {
+            return None;
+        }
+        let function_like = invocation.target.get_function_like_identifier()?;
+        let context = ProviderContext::new(codebase, source_file, block_context, artifacts, settings);
+        self.closure_this_providers
+            .iter()
+            .find_map(|provider| provider.get_closure_this_type(&context, function_like, parameter))
     }
 
     /// Returns a provider result for a function or method invocation.

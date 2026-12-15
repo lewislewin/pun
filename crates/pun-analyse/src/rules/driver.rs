@@ -95,6 +95,7 @@ pub(crate) struct Checks {
     relative_path: RelativePath,
     larastan: Option<super::Larastan>,
     mockery: Option<crate::Mockery>,
+    pest: Option<crate::Pest>,
     type_coverage: Option<super::TypeCoverage>,
     internal: Option<super::internal::Names>,
     pub(super) type_aliases: Vec<(String, String)>,
@@ -177,6 +178,7 @@ impl Checks {
                 .iter()
                 .map(|m| m as &dyn crate::AnalyseExtension),
         )
+        .chain(self.pest.iter().map(|p| p as &dyn crate::AnalyseExtension))
     }
 }
 
@@ -196,6 +198,10 @@ impl Checks {
         let mut larastan = project.larastan.clone();
         if let Some(l) = &mut larastan {
             crate::AnalyseExtension::load(l, project, codebase);
+        }
+        let mut pest = project.pest.clone();
+        if let Some(p) = &mut pest {
+            crate::AnalyseExtension::load(p, project, codebase);
         }
         let mut switches = Switches::empty();
         switches.set(
@@ -412,6 +418,7 @@ impl Checks {
             relative_path: project.relative_path.clone(),
             larastan,
             mockery: project.mockery.clone(),
+            pest,
             type_coverage: project.type_coverage,
             internal: (internal_members
                 || project

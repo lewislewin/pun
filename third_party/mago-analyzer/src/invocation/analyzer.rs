@@ -1211,9 +1211,22 @@ where
 
         // A `@param-closure-this T` parameter binds `$this` to `T` inside the closure literal.
         // It takes precedence over any global `Closure::bind` scope for this argument.
-        artifacts.closure_bind_scope = parameter
-            .and_then(|(_, p)| p.get_closure_this_type())
-            .and_then(|closure_this_type| {
+        // A closure `$this` provider (PHPStan's `*ParameterClosureThisExtension`) answers before the tag.
+        let provided_closure_this = parameter.and_then(|(_, parameter)| parameter.get_name()).and_then(|name| {
+            context.plugin_registry.get_closure_this_type(
+                context.codebase,
+                context.source_file,
+                block_context,
+                artifacts,
+                context.settings,
+                invocation,
+                name.0.as_bytes(),
+            )
+        });
+        artifacts.closure_bind_scope = provided_closure_this
+            .as_ref()
+            .and_then(closure_this_bind_scope)
+            .or_else(|| parameter.and_then(|(_, p)| p.get_closure_this_type()).and_then(|closure_this_type| {
                 // Resolve `self`/`static` and class-level context, then bind any method templates
                 // (e.g. a trait template `T` mapped to `self<...>` via `@use`).
                 let mut resolved = resolve_type_in_class_context(
@@ -1236,7 +1249,7 @@ where
                 }
 
                 closure_this_bind_scope(&resolved)
-            })
+            }))
             .or_else(|| global_closure_bind_scope.clone());
 
         let raw_callback_type = if arguments.types[*argument_offset].is_some() {

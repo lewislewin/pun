@@ -77,7 +77,7 @@ pub(crate) fn resolve_directories(cwd: &Path, paths: &[String]) -> Vec<PathBuf> 
 
 /// `glob($pattern, GLOB_ONLYDIR)`: the directories an absolute pattern matches, sorted, with `fnmatch()` per path
 /// component (a leading dot is matched only by a dot).
-fn glob_directories(pattern: &str) -> Vec<String> {
+pub(crate) fn glob_directories(pattern: &str) -> Vec<String> {
     let mut found = vec![String::new()];
     for component in pattern.split('/').filter(|c| !c.is_empty()) {
         let mut next = Vec::new();

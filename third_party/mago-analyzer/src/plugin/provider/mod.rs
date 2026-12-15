@@ -1,12 +1,14 @@
 //! Provider traits for the analyzer plugin system.
 
 pub mod assertion;
+pub mod closure_this;
 pub mod function;
 pub mod method;
 pub mod property;
 pub mod throw;
 
 pub use assertion::*;
+pub use closure_this::*;
 pub use function::*;
 pub use method::*;
 pub use property::*;

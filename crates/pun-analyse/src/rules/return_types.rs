@@ -40,13 +40,16 @@ use mago_syntax::cst::{
 use pun_phpstan::types::Tri;
 
 pub(super) fn registry(
-    contents: &[u8],
+    codebase: &mago_codex::metadata::CodebaseMetadata,
+    file: &mago_database::file::File,
+    program: &mago_syntax::cst::Program<'_>,
     names: &mago_names::ResolvedNames<'_>,
     extensions: &[&dyn crate::AnalyseExtension],
 ) -> PluginRegistry {
     let mut registry = PluginRegistry::new();
     for extension in extensions {
-        extension.register(&mut registry, contents, names);
+        extension.register(&mut registry, &file.contents, names);
+        extension.register_file(&mut registry, codebase, file, program, names);
     }
     registry.register_function_provider(Benevolent);
     registry.register_function_provider(ConstantSprintf);
@@ -79,7 +82,7 @@ pub(super) fn registry(
     let builtins = BuiltinFunctions::default();
     registry.register_function_call_hook(builtins.clone());
     registry.register_function_provider(builtins);
-    registry.register_method_provider(ClosureMethods(contents.to_vec()));
+    registry.register_method_provider(ClosureMethods(file.contents.to_vec()));
     registry.register_function_provider(super::array_keys::ArrayKeys);
     registry.register_function_provider(super::array_chunk::ArrayChunk);
     registry.register_function_provider(super::array_fill::ArrayFill);
