@@ -569,6 +569,7 @@ mod tests {
             guards: Vec::new(),
             assigned_fetches: Default::default(),
             marks: Vec::new(),
+            switch_scopes: Vec::new(),
             vars: Default::default(),
             saved: Vec::new(),
             functions: Vec::new(),

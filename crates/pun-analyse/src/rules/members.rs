@@ -121,6 +121,7 @@ impl Method<'_> {
                             .map_or(f.name, |id| id.get_method_name())
                             .to_string(),
                         reflected_name: name.to_string(),
+                        class_args: None,
                     });
                 }
                 v

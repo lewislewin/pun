@@ -1,0 +1,67 @@
+{
+    "test": "Type/PunAccessorWriteTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-accessor-write.php",
+            "declares": [
+                "punaccessorwrite\\bag",
+                "punaccessorwrite\\order",
+                "punaccessorwrite\\price",
+                "punaccessorwrite\\ticket",
+                "punaccessorwrite\\write"
+            ],
+            "asserts": [
+                90,
+                91,
+                92
+            ],
+            "errors": [
+                {
+                    "line": 94,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Ticket::$amount (PunAccessorWrite\\Price) does not accept int.",
+                    "tip": null
+                },
+                {
+                    "line": 95,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Order::$amount (PunAccessorWrite\\Price) does not accept int.",
+                    "tip": null
+                },
+                {
+                    "line": 96,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Ticket::$count (PunAccessorWrite\\Price) does not accept int.",
+                    "tip": null
+                },
+                {
+                    "line": 97,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Ticket::$label (int) does not accept string.",
+                    "tip": null
+                },
+                {
+                    "line": 99,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Bag::$replaced (PunAccessorWrite\\Price) does not accept int.",
+                    "tip": null
+                },
+                {
+                    "line": 100,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Bag::$narrowed (int) does not accept string.",
+                    "tip": null
+                },
+                {
+                    "line": 101,
+                    "identifier": "assign.propertyType",
+                    "message": "Property PunAccessorWrite\\Bag::$vendored (PunAccessorWrite\\Price) does not accept int.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

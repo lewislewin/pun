@@ -1,0 +1,32 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 3
+  },
+  "files": {
+    "types.php": {
+      "errors": 3,
+      "messages": [
+        {
+          "message": "Match expression does not handle remaining values: class-string|null",
+          "line": 14,
+          "ignorable": true,
+          "identifier": "match.unhandled"
+        },
+        {
+          "message": "Match expression does not handle remaining value: class-string",
+          "line": 22,
+          "ignorable": true,
+          "identifier": "match.unhandled"
+        },
+        {
+          "message": "Match expression does not handle remaining value: mixed",
+          "line": 30,
+          "ignorable": true,
+          "identifier": "match.unhandled"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

@@ -16,6 +16,19 @@ fn expectation_types() {
     );
 }
 
+// HigherOrderExpectationTypeExtension's method calls and HigherOrderExpectationMethodIgnoreExtension: a method the
+// value has, called on an expectation, is a `HigherOrderExpectation` of what it returns, and is reported only when the
+// value doesn't certainly have it; a matcher on that goes back to the original value. Expected output from PHPStan
+// 2.3.1 with pest-plugin-phpstan 5.2.2 at level 6, on higher-order.php against the real Pest classes.
+#[test]
+fn higher_order_expectations() {
+    assert_matches_oracle(
+        "pest-expectation-types",
+        "higher-order.php",
+        "expected-higher-order.json",
+    );
+}
+
 // WithDatasetClosureNodeVisitor and WithClosureThisTypeExtension: the closures inside a `with()` argument of a
 // `test()` or `it()` chain are bound to the test case, but not a static one, nor one outside such a chain. Expected
 // output from PHPStan 2.3.5 with pest-plugin-phpstan 5.3.1 at level 6, on datasets.php against the real PHPUnit and
@@ -58,6 +71,18 @@ fn hook_properties() {
         "pest-test-case",
         "hook-properties.php",
         "expected-hook-properties.json",
+    );
+}
+
+// PestHookPropertyReader::isTestCaseReference(): a hook's `test()->thing = ...` assigns the test case's property as
+// `$this->thing = ...` does, and a read of it anywhere in the file, a helper function's included, has the hook's type.
+// Expected output from PHPStan 2.3.1 with pest-plugin-phpstan 5.2.2 at level 6, on bare-test-hooks.php.
+#[test]
+fn bare_test_hook_properties() {
+    assert_matches_oracle(
+        "pest-test-case",
+        "bare-test-hooks.php",
+        "expected-bare-test-hooks.json",
     );
 }
 

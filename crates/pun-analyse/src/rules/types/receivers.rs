@@ -281,10 +281,29 @@ impl<'a> Checker<'a, '_> {
                             .unwrap_or_default()
                     }
                 });
-                let names: Vec<_> = declared::class_templates(self, declaring)
-                    .into_iter()
-                    .map(|t| t.name)
-                    .collect();
+                let templates = declared::class_templates(self, declaring);
+                // ClassReflection::getActiveTemplateTypeMap(): an object type that names no arguments (`Collection`)
+                // has its class's templates resolved to their defaults or bounds
+                // A method a `@mixin` lends is not the receiver's own: its class's templates are not the receiver's
+                let lineage = receiver.eq_ignore_ascii_case(&class)
+                    || self
+                        .codebase
+                        .is_instance_of(receiver.as_bytes(), class.as_bytes())
+                    || self
+                        .codebase
+                        .class_uses_trait(receiver.as_bytes(), class.as_bytes());
+                let args = if args.is_empty() && lineage && matches!(t, Type::Object(..)) {
+                    (templates.iter())
+                        .map(|tt| tt.default.clone().unwrap_or_else(|| tt.bound.clone()))
+                        .collect()
+                } else {
+                    args
+                };
+                // An argument that is wholly an error is one this receiver couldn't resolve (`@mixin Foo<static>`), where
+                // PHPStan has the class: the return type is checked with the method's own templates only
+                let known_args =
+                    lineage && !args.is_empty() && !args.iter().any(|a| matches!(a, Type::Error));
+                let names: Vec<_> = templates.into_iter().map(|t| t.name).collect();
                 let scope = format!("class {class}");
                 declared::with_classes(self, || {
                     for variant in &mut method.variants.all {
@@ -297,6 +316,9 @@ impl<'a> Checker<'a, '_> {
                                 ))
                             })
                             .collect();
+                        if known_args && let Some(callee) = variant.callee.as_mut() {
+                            callee.class_args = Some((scope.clone(), names.clone(), args.clone()));
+                        }
                     }
                 });
             }
@@ -722,7 +744,7 @@ fn check_single_method<'arena>(
         return;
     }
     if !c.has_method(&t, name.value).yes() {
-        if method_exists {
+        if method_exists || pest_value_method(c, &t, name.value) {
             return;
         }
         if let [n] = t.object_class_names().as_slice()
@@ -1130,6 +1152,23 @@ fn callable_receiver(
         );
     }
     found
+}
+
+/// pest-plugin-phpstan's `HigherOrderExpectationMethodIgnoreExtension`: a method an `Expectation` or a
+/// `HigherOrderExpectation` doesn't have goes to its value (`TValue`), so the call is fine when the value certainly
+/// has it.
+fn pest_value_method(c: &Checker, t: &Type, method: &[u8]) -> bool {
+    let Type::Object(class, arguments, _) = t else {
+        return false;
+    };
+    let value = if class.eq_ignore_ascii_case("Pest\\Expectation") {
+        arguments.first()
+    } else if class.eq_ignore_ascii_case("Pest\\Expectations\\HigherOrderExpectation") {
+        arguments.get(1)
+    } else {
+        return false;
+    };
+    c.pest && value.is_some_and(|v| c.has_method(v, method).yes())
 }
 
 /// pest-plugin-phpstan's `TestCaseMemberVisibilityIgnoreExtension`: a test runs on a subclass of its test case,

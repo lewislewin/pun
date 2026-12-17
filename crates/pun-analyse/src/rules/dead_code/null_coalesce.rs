@@ -3,6 +3,8 @@ use mago_analyzer::property_initialization::{
 };
 use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::metadata::property::PropertyMetadata;
+use mago_codex::symbol::SymbolKind;
+use mago_codex::visibility::Visibility;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
 use mago_syntax::walker::MutWalker;
@@ -201,6 +203,10 @@ struct Property<'a> {
     declaring: &'a ClassLikeMetadata,
     metadata: &'a PropertyMetadata,
     holder: Type,
+    /// the class the property is looked up on
+    class: Option<&'a ClassLikeMetadata>,
+    /// the `@property` tag that stands in for the native property, and the class-like it is on
+    annotation: Option<(&'a ClassLikeMetadata, &'a PropertyMetadata)>,
 }
 
 fn dynamic_name(name: &ClassLikeMemberSelector) -> Option<Span> {
@@ -646,14 +652,144 @@ impl<'a> IssetCheck<'_, 'a, '_> {
         {
             return None;
         }
-        (metadata.flags.is_static() == is_static).then_some(Property {
+        if metadata.flags.is_static() != is_static {
+            return None;
+        }
+        let annotation = class
+            .filter(|_| !is_static)
+            .and_then(|k| self.annotation(k, declaring, metadata, &variable));
+        Some(Property {
             declaring,
             metadata,
             holder,
+            class,
+            annotation,
         })
     }
 
+    /// PhpClassReflectionExtension::createProperty(): an `@property` tag no farther up the class hierarchy than the
+    /// native property stands in for it, unless the scope is the declaring class reading a non-public property
+    fn annotation(
+        &self,
+        class: &'a ClassLikeMetadata,
+        origin: &'a ClassLikeMetadata,
+        metadata: &'a PropertyMetadata,
+        variable: &[u8],
+    ) -> Option<(&'a ClassLikeMetadata, &'a PropertyMetadata)> {
+        if origin.kind == SymbolKind::Enum {
+            return None;
+        }
+        let owner = class.magic_property_ids.get(&mago_word::word(variable))?;
+        let tag = self
+            .c
+            .codebase
+            .get_magic_property(owner.as_bytes(), variable)?;
+        let owner = self.c.codebase.get_class_like(owner.as_bytes())?;
+        let declaring = self.native_declaring(class, origin, variable);
+        let readable = super::super::property_access::allows_dynamic_properties(self.c, class)
+            || super::super::calls::can_call(
+                self.c,
+                self.c.class_scope(),
+                &String::from_utf8_lossy(declaring.name.as_bytes()),
+                metadata.read_visibility,
+            );
+        let outside = metadata.read_visibility == Visibility::Public
+            || self
+                .c
+                .class_scope()
+                .is_none_or(|k| k.name != declaring.name);
+        let nearer = super::super::types::properties::distance(self.c, class, &owner.name)
+            <= super::super::types::properties::distance(self.c, class, &origin.name);
+        (readable && outside && nearer).then_some((owner, tag))
+    }
+
+    /// The class a trait's instance property belongs to, as PHP's reflection gives it: a parent's property stays the
+    /// parent's when a child uses the trait again
+    fn native_declaring(
+        &self,
+        class: &'a ClassLikeMetadata,
+        origin: &'a ClassLikeMetadata,
+        variable: &[u8],
+    ) -> &'a ClassLikeMetadata {
+        if origin.kind != SymbolKind::Trait {
+            return origin;
+        }
+        self.topmost(class, |k| {
+            self.c
+                .codebase
+                .get_declaring_property_class(k.name.as_bytes(), variable)
+                .and_then(|d| self.c.codebase.get_class_like(d.as_bytes()))
+                .and_then(|d| d.properties.get(&mago_word::word(variable)))
+                .is_some_and(|p| p.read_visibility != Visibility::Private && !p.flags.is_static())
+        })
+    }
+
+    /// `class`, or its farthest ancestor that, with every class between, `has` what is asked for
+    fn topmost(
+        &self,
+        class: &'a ClassLikeMetadata,
+        has: impl Fn(&ClassLikeMetadata) -> bool,
+    ) -> &'a ClassLikeMetadata {
+        let mut found = class;
+        for _ in 0..super::super::overriding::ANCESTRY {
+            match found
+                .direct_parent_class
+                .and_then(|n| self.c.codebase.get_class_like(n.as_bytes()))
+            {
+                Some(parent) if has(parent) => found = parent,
+                _ => break,
+            }
+        }
+        found
+    }
+
+    /// The class PHPStan's property reflection names as declaring the property
+    fn declaring_class(&self, p: &Property<'a>) -> &'a ClassLikeMetadata {
+        let name = p.metadata.name.0;
+        match (p.annotation, p.class) {
+            // AnnotationsPropertiesClassReflectionExtension: a trait's tag belongs to the class using the trait
+            (Some((owner, _)), Some(class)) if owner.kind == SymbolKind::Trait => self
+                .topmost(class, |k| {
+                    k.magic_property_ids.get(&name) == Some(&owner.name)
+                }),
+            (Some((owner, _)), _) => owner,
+            (None, Some(class)) if !p.metadata.flags.is_static() => {
+                self.native_declaring(class, p.declaring, name.as_bytes())
+            }
+            (None, _) => p.declaring,
+        }
+    }
+
+    /// PhpClassReflectionExtension::createProperty(): the native type is dropped when it takes the `@property`
+    /// tag's type
+    fn has_native_type(&self, p: &Property) -> bool {
+        let Some(native) = &p.metadata.type_declaration_metadata else {
+            return false;
+        };
+        let Some((_, tag)) = p.annotation else {
+            return true;
+        };
+        let native = declared::from_tunion(self.c, &native.type_union, p.declaring);
+        let readable = tag
+            .type_metadata
+            .as_ref()
+            .map_or_else(pun_phpstan::types::mixed, |t| {
+                self.c.to_phpstan(&t.type_union)
+            });
+        !declared::with_classes(self.c, || is_super_type_of(&native, &readable)).yes()
+    }
+
     fn writable_type(&self, p: &Property) -> Type {
+        // AnnotationPropertyReflection::getWritableType()
+        if let Some((_, tag)) = p.annotation {
+            return tag
+                .write_type_metadata
+                .as_ref()
+                .or(tag.type_metadata.as_ref())
+                .map_or_else(pun_phpstan::types::mixed, |t| {
+                    self.c.to_phpstan(&t.type_union)
+                });
+        }
         let name = &p.metadata.name.0.as_bytes()[1..];
         let mut property = Some((p.declaring, p.metadata));
         for _ in 0..super::super::overriding::ANCESTRY {
@@ -688,6 +824,11 @@ impl<'a> IssetCheck<'_, 'a, '_> {
     }
 
     fn property_args(&self, p: &Property) -> Vec<Type> {
+        self.class_args(p, p.declaring)
+    }
+
+    /// The template types of `declaring` as the property's holder gives them
+    fn class_args(&self, p: &Property, declaring: &ClassLikeMetadata) -> Vec<Type> {
         let holder = p.holder.resolve_to_bounds();
         let actual = match &holder {
             Type::Object(_, args, _) | Type::Static(_, args) => args.clone(),
@@ -701,7 +842,7 @@ impl<'a> IssetCheck<'_, 'a, '_> {
                 .collect(),
             _ => vec![],
         };
-        let class = declared::original_name(p.declaring);
+        let class = declared::original_name(declaring);
         let names = p.holder.object_class_names();
         let args = declared::with_classes(self.c, || {
             let name = &names[0];
@@ -713,7 +854,7 @@ impl<'a> IssetCheck<'_, 'a, '_> {
                     .unwrap_or_default()
             }
         });
-        declared::class_templates(self.c, p.declaring)
+        declared::class_templates(self.c, declaring)
             .into_iter()
             .enumerate()
             .map(|(i, t)| {
@@ -724,9 +865,10 @@ impl<'a> IssetCheck<'_, 'a, '_> {
             .collect()
     }
 
-    fn describe(&self, p: &Property, e: &Expression) -> String {
-        let mut declaring = self.c.display(p.declaring);
-        let args = self.property_args(p);
+    fn describe(&self, p: &Property<'a>, e: &Expression) -> String {
+        let class = self.declaring_class(p);
+        let mut declaring = self.c.display(class);
+        let args = self.class_args(p, class);
         if !args.is_empty() {
             declaring = format!(
                 "{declaring}<{}>",
@@ -758,9 +900,10 @@ impl<'a> IssetCheck<'_, 'a, '_> {
                 let on = self
                     .ty_from(fetch.object, false)
                     .expect("a found property's holder is typed");
+                // PropertyDescriptor::describeProperty(): `new ObjectType($declaringClass->getName())`
                 let nominal = declared::with_classes(self.c, || {
                     is_super_type_of(
-                        &Type::Object(self.c.display(p.declaring), vec![], false),
+                        &Type::Object(declared::original_name(class), vec![], false),
                         &on,
                     )
                     .yes()
@@ -874,6 +1017,7 @@ impl<'a> IssetCheck<'_, 'a, '_> {
                 };
                 let m = p.metadata;
                 if let Some(native) = &m.type_declaration_metadata
+                    && self.has_native_type(&p)
                     && !m.flags.is_virtual_property()
                     && self.c.property_initializations.get(&e.span())
                         == Some(&PropertyInitializationCertainty::Yes)
@@ -905,8 +1049,9 @@ impl<'a> IssetCheck<'_, 'a, '_> {
                     .into_iter()
                     .map(|t| t.name)
                     .collect::<Vec<_>>();
+                let writable = declared::with_classes(self.c, || self.writable_type(&p));
                 let t = super::super::types::with_args(
-                    &self.writable_type(&p),
+                    &writable,
                     &format!("class {}", declared::original_name(p.declaring)),
                     &names,
                     &self.property_args(&p),
@@ -972,7 +1117,7 @@ impl<'a> IssetCheck<'_, 'a, '_> {
 
     fn maybe_uninitialized(&self, p: &Property, e: &Expression) -> bool {
         let m = p.metadata;
-        m.type_declaration_metadata.is_some()
+        self.has_native_type(p)
             && !m.flags.is_virtual_property()
             && !self.has_expression_type(e)
             && !m.flags.has_default()

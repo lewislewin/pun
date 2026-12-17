@@ -697,6 +697,7 @@ fn checker<'a, 'arena>(
         guards: Vec::new(),
         assigned_fetches: Default::default(),
         marks: Vec::new(),
+        switch_scopes: Vec::new(),
         vars: HashMap::new(),
         saved: Vec::new(),
         functions: Vec::new(),

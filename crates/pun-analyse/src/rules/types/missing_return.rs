@@ -154,8 +154,12 @@ pub(super) fn late(c: &Checker, t: &Type, class: Option<&ClassLikeMetadata>, php
             args.iter().map(go).collect(),
         ),
         // TransformStaticTypeTraverser: `$this` names the scope's class as the returned types do, an anonymous class
-        // by its display name
-        Type::This(name) => Type::This(c.reflected_name(name.as_bytes())),
+        // by its display name. StaticType::changeBaseClass() moves a `$this` an inherited PHPDoc names on to the scope's
+        // class too, as HybridRelations::morphTo()'s `MorphTo<Model, $this>` is `$this(the model)` in a model that
+        // overrides it.
+        Type::This(name) => {
+            Type::This(c.reflected_name(class.map_or(name.as_bytes(), |k| k.name.as_bytes())))
+        }
         t => t.traverse(&go),
     }
 }

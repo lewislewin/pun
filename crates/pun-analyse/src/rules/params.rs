@@ -33,6 +33,9 @@ pub(super) struct UserCallee {
     pub class: Option<String>,
     pub name: String,
     pub reflected_name: String,
+    /// The declaring class's template scope (`class Foo`), its template names and the receiver's arguments for them,
+    /// when the method is called on an object type.
+    pub class_args: Option<(String, Vec<String>, Vec<Type>)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -160,6 +163,7 @@ impl Acceptor {
                 class: None,
                 name: f.name.to_string(),
                 reflected_name: f.name.to_string(),
+                class_args: None,
             }),
         }
     }

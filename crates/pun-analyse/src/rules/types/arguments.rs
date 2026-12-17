@@ -85,12 +85,34 @@ pub(in super::super) fn declared_types(c: &Checker, acceptor: &Acceptor) -> Vec<
 
 fn return_type(c: &Checker, acceptor: &Acceptor) -> Option<Type> {
     let (f, declaring) = acceptor.user(c)?;
-    Some(declared::codex_return_type(
-        c,
-        f,
-        declaring,
-        &acceptor.callee.as_ref()?.reflected_name,
-    ))
+    let name = &acceptor.callee.as_ref()?.reflected_name;
+    // `static<TKey, TMapValue>` in the PHPDoc looks its class up, which needs the class table: without it the return
+    // type reads as an error type, so neither the template nor the unresolvable return type check saw its templates
+    Some(declared::with_classes(c, || {
+        declared::codex_return_type(c, f, declaring, name)
+    }))
+}
+
+/// The return type with the receiver's arguments for the declaring class's templates, as the
+/// ResolvedFunctionVariant PHPStan checks reads it (`all(): array<TKey, TValue>` on a `Collection<int, Foo>`). An
+/// implicit `never` argument (`ArrayObject<never, never>` of an empty array) is PHPStan's explicit one, which is
+/// not unresolvable.
+fn with_class_args(acceptor: &Acceptor, t: &Type) -> Type {
+    let Some((scope, names, args)) = acceptor
+        .callee
+        .as_ref()
+        .and_then(|callee| callee.class_args.as_ref())
+    else {
+        return t.clone();
+    };
+    let args: Vec<Type> = args
+        .iter()
+        .map(|a| match a {
+            Type::Never(NeverKind::Implicit) => Type::Never(NeverKind::Explicit),
+            a => a.clone(),
+        })
+        .collect();
+    super::properties::with_args(t, scope, names, &args)
 }
 
 pub(in super::super) fn is_late(t: &Type) -> bool {
@@ -639,7 +661,9 @@ pub(in super::super) fn arguments(
             let tip = "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type";
             c.report(at, "argument.templateType", message, Some(tip));
         }
-        if !inference.map.types().is_empty()
+        let class_args =
+            (acceptor.callee.as_ref()).is_some_and(|callee| callee.class_args.is_some());
+        if (!inference.map.types().is_empty() || class_args)
             && let Some(original) = return_type(c, acceptor)
             && unresolvable(&original).is_none()
         {
@@ -648,7 +672,7 @@ pub(in super::super) fn arguments(
             };
             let ret = declared::with_classes(c, || {
                 late_parameter_type(
-                    &resolve_template_types(&original, &inference.map),
+                    &resolve_template_types(&with_class_args(acceptor, &original), &inference.map),
                     &argument,
                 )
             });

@@ -1,0 +1,19 @@
+{
+  "errors": [
+    {
+      "line": 21,
+      "message": "Dumped type: PestBareTestHooks\\Thing",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 22,
+      "message": "Dumped type: PestBareTestHooks\\Thing",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 28,
+      "message": "Dumped type: PestBareTestHooks\\Thing",
+      "identifier": "phpstan.dumpType"
+    }
+  ]
+}

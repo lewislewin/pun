@@ -136,8 +136,8 @@ pub(crate) use facts::Comments;
 pub(crate) use facts::Facts;
 pub(crate) use identifiers::IDENTIFIERS;
 pub(crate) use larastan::finish as larastan_finish;
-pub(crate) use larastan::late_builder;
 pub use larastan::{Larastan, LarastanSwitches};
+pub(crate) use larastan::{late_builder, method_type as larastan_method_type};
 pub(crate) use named_argument::is_call_record as is_named_argument_call;
 pub(crate) use named_argument::resolve as renamed_named_arguments;
 pub(crate) use reflection::builtins;
@@ -259,6 +259,7 @@ pub(crate) struct Checker<'a, 'arena> {
     /// holder forgets; those `isset()` narrows to it keeps
     assigned_fetches: std::collections::HashSet<String>,
     marks: Vec<usize>,
+    switch_scopes: Vec<scope::SwitchScope>,
     vars: HashMap<Vec<u8>, Vec<Guard>>,
     saved: Vec<Saved>,
     functions: Vec<FunctionScope>,

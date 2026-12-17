@@ -1328,7 +1328,7 @@ fn resolve_conditionals(
     TUnion::from_vec(types)
 }
 
-pub(super) fn method_type(
+pub(crate) fn method_type(
     codebase: &CodebaseMetadata,
     class: &[u8],
     object: &TNamedObject,

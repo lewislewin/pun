@@ -282,6 +282,7 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Checker<'_, 'arena> {
         if self.rebound.contains_key(&f.span()) {
             self.classes.pop();
         }
+        self.leave_anonymous_function();
     }
     fn walk_out_arrow_function(&mut self, f: &'ast ArrowFunction<'arena>, (): &mut ()) {
         self.assign.leave_scope();
@@ -290,6 +291,7 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Checker<'_, 'arena> {
         if self.rebound.contains_key(&f.span()) {
             self.classes.pop();
         }
+        self.leave_anonymous_function();
     }
     fn walk_in_statement_expression(&mut self, s: &'ast ExpressionStatement<'arena>, (): &mut ()) {
         self.mark_top_level(s.expression);
@@ -373,6 +375,7 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Checker<'_, 'arena> {
         types::global_constant(self, k);
     }
     fn walk_in_closure(&mut self, f: &'ast Closure<'arena>, (): &mut ()) {
+        self.enter_anonymous_function(&f.parameter_list);
         self.visit_in_closure(f);
     }
     fn walk_in_class_constant_access(&mut self, a: &'ast ClassConstantAccess<'arena>, (): &mut ()) {
@@ -404,6 +407,7 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Checker<'_, 'arena> {
         assign::catch(self, clause);
     }
     fn walk_in_arrow_function(&mut self, f: &'ast ArrowFunction<'arena>, (): &mut ()) {
+        self.enter_anonymous_function(&f.parameter_list);
         self.visit_in_arrow_function(f);
     }
     fn walk_in_program(&mut self, program: &'ast Program<'arena>, (): &mut ()) {
@@ -564,8 +568,16 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Checker<'_, 'arena> {
         dead_code::switch_statement(self, s);
         strict::switch(self, s);
         self.syntax.parents.push(syntax::Parent::Loop);
+        self.enter_switch(&s.body);
+    }
+    fn walk_in_switch_case(&mut self, _: &'ast SwitchCase<'arena>, (): &mut ()) {
+        self.enter_switch_case();
+    }
+    fn walk_out_switch_case(&mut self, case: &'ast SwitchCase<'arena>, (): &mut ()) {
+        self.leave_switch_case(case.statements());
     }
     fn walk_out_switch(&mut self, _: &'ast Switch<'arena>, (): &mut ()) {
+        self.leave_switch();
         self.syntax.parents.pop();
     }
     fn walk_in_break(&mut self, b: &'ast Break<'arena>, (): &mut ()) {

@@ -92,6 +92,8 @@ pub struct PropertyResolutionResult {
     pub encountered_null: bool,
     pub encountered_mixed: bool,
     pub has_possibly_defined_property: bool,
+    /// Pun: true when a class of the receiver lacks the property and the read is reported as undefined.
+    pub has_missing_property: bool,
     /// True when a successfully written extension property cannot subsequently be read.
     pub has_unreadable_property: bool,
     /// True if all resolved properties are non-nullable.
@@ -1376,6 +1378,7 @@ where
         }
 
         result.has_invalid_path = true;
+        result.has_missing_property = true;
 
         if !class_metadata.flags.is_final() || class_metadata.kind.is_interface() || class_metadata.kind.is_trait() {
             result.has_possibly_defined_property = true;

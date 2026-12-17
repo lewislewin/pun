@@ -1708,14 +1708,50 @@ pub(super) fn property_span(
     p.span.or_else(|| {
         let mut span = p.name_span?;
         let contents = c.file_contents(span.file_id)?;
-        let before = contents[..span.start.offset as usize]
+        let mut start = span.start.offset as usize;
+        start -= contents[..start]
             .iter()
             .rev()
             .take_while(|b| b.is_ascii_alphanumeric() || b" \t\r\n_\\?|&()".contains(b))
             .count();
-        span.start.offset -= before as u32;
+        // the docblock comes before the property's attributes (`/** @var T */ #[Override] protected $p;`)
+        while let Some(open) = attribute_start(&contents[..start]) {
+            start = open;
+        }
+        span.start.offset = start as u32;
         Some(span)
     })
+}
+
+/// Where the attribute group that `before` ends with (ignoring whitespace) starts: its `#[`.
+fn attribute_start(before: &[u8]) -> Option<usize> {
+    let end = before.len()
+        - before
+            .iter()
+            .rev()
+            .take_while(|b| b.is_ascii_whitespace())
+            .count();
+    if before[..end].last() != Some(&b']') {
+        return None;
+    }
+    let mut depth = 0usize;
+    for i in (0..end).rev() {
+        match before[i] {
+            b']' => depth += 1,
+            b'[' => {
+                depth -= 1;
+                if depth == 0 {
+                    return if i > 0 && before[i - 1] == b'#' {
+                        Some(i - 1)
+                    } else {
+                        None
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 pub(super) fn own_property_doc(

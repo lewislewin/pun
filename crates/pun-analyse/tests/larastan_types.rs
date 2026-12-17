@@ -203,6 +203,13 @@
 //! Type/PunBuilderOverridesTest.json (`get()` overridden in a builder subclass without a TModel template, which keeps
 //! its declared return type, and `Collection|static[]`) has its assertions and errors from PHPStan 2.3.5 with
 //! Larastan 3.14.0 at level 8 in a Laravel 13 app.
+//! Type/PunAccessorWriteTest.json (an assignment to a model property with an accessor, which takes the accessor's
+//! writable type over the `@property` tag's and names the model it is written on, and repeated `@property` tags, the
+//! last of which wins and a `@property-read` one replaces only the readable type) has its assertions and errors from
+//! PHPStan 2.3.1 with Larastan 3.13.0 at level 8 in a Laravel 13.44.1 app.
+//! Type/PunUnionRelationPropertiesTest.json (a relation property read on a union of models only one of which has the
+//! relation: the union's property is the member's) has its assertions and error from PHPStan 2.3.1 with Larastan 3.13.0
+//! at level 8 in a Laravel 13 app.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

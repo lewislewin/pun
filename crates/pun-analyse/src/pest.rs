@@ -607,14 +607,20 @@ fn hook_assignments(program: &Program<'_>) -> HashMap<Span, String> {
             let Expression::Access(Access::Property(p)) = a.lhs else {
                 return;
             };
-            let (
-                Expression::Variable(Variable::Direct(v)),
-                ClassLikeMemberSelector::Identifier(name),
-            ) = (p.object, &p.property)
-            else {
+            let ClassLikeMemberSelector::Identifier(name) = &p.property else {
                 return;
             };
-            if v.name == b"$this" {
+            // isTestCaseReference(): `$this`, or a bare `test()`, which proxies the running test case
+            let test_case = match p.object {
+                Expression::Variable(Variable::Direct(v)) => v.name == b"$this",
+                Expression::Call(Call::Function(f)) => {
+                    f.argument_list.arguments.is_empty()
+                        && matches!(f.function, Expression::Identifier(id)
+                            if id.value().strip_prefix(b"\\").unwrap_or(id.value()) == b"test")
+                }
+                _ => false,
+            };
+            if test_case {
                 self.0.insert(
                     a.rhs.span(),
                     String::from_utf8_lossy(name.value).into_owned(),
@@ -744,6 +750,7 @@ impl crate::AnalyseExtension for Pest {
     fn register(&self, registry: &mut PluginRegistry, _: &[u8], _: &ResolvedNames<'_>) {
         registry.register_function_provider(crate::pest_expectations::Expect);
         registry.register_method_provider(crate::pest_expectations::Matchers);
+        registry.register_method_provider(crate::pest_expectations::HigherOrder);
         registry.register_expression_hook(crate::pest_expectations::Opposite);
     }
 

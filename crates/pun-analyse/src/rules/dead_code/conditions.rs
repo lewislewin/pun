@@ -7,6 +7,8 @@ use mago_database::file::File;
 use mago_codex::assertion::Assertion;
 use mago_codex::metadata::function_like::FunctionLikeMetadata;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::scalar::TScalar;
+use mago_codex::ttype::atomic::scalar::class_like_string::TClassLikeString;
 use mago_codex::ttype::comparator::ComparisonResult;
 use mago_codex::ttype::comparator::union_comparator;
 use mago_codex::ttype::union::TUnion;
@@ -496,7 +498,12 @@ impl Checker<'_, '_> {
         let t = self
             .type_of(e)
             .filter(|t| !t.types.is_empty() && !t.is_never())?;
-        if t.is_always_truthy() {
+        // ClassStringType::toBoolean() is StringType's `bool`: of the class strings, only a class name written out is
+        // always true, so `! $class` on a `class-string` is not reported
+        let class_string = t.types.iter().any(|a| {
+            matches!(a, TAtomic::Scalar(TScalar::ClassLikeString(s)) if !matches!(s, TClassLikeString::Literal { .. }))
+        });
+        if t.is_always_truthy() && !class_string {
             Some(true)
         } else {
             t.is_always_falsy().then_some(false)
@@ -2188,17 +2195,33 @@ fn is_int(t: &Type) -> bool {
     }
 }
 
+/// Whether a match on `t`, which the arms can't be compared against, is reported here as PHPStan does: a
+/// `class-string`, `mixed` or `string` subject, with or without `null`. Others, such as array tuples or templates, PHPStan
+/// narrows arm by arm in ways this rule doesn't follow. A `class-string<Foo>` is left out too: `$foo::class` is typed so
+/// without the `literal-string` PHPStan gives it (`(class-string<Foo>&literal-string)`), so it would be described
+/// differently.
+fn uncomparable_reported(t: &Type) -> bool {
+    match t {
+        Type::Union(ts) => ts.iter().all(uncomparable_reported),
+        Type::ClassString(None) | Type::Mixed { .. } | Type::String | Type::Null => true,
+        _ => false,
+    }
+}
+
 pub(in super::super) fn match_expression(c: &mut Checker, m: &Match) {
     if !c.conditions_checked() {
         return;
     }
-    let Some(mut remaining) = c
-        .phpstan_type(m.expression)
-        .map(void_null)
-        .filter(|t| c.subtractable(t))
-    else {
+    let Some(mut remaining) = c.phpstan_type(m.expression).map(void_null) else {
         return;
     };
+    // MatchExpressionRule reports the subject's type at the end of a match without a default arm whatever it is: one
+    // whose arms can't be compared here, as `class-string|null` against `Basket::class`, loses only the values an arm
+    // names
+    let comparable = c.subtractable(&remaining);
+    if !comparable && !uncomparable_reported(&remaining) {
+        return;
+    }
     if let expanded @ Type::EnumCase(..) = c.expand_enums(remaining.clone()) {
         remaining = expanded;
     }
@@ -2221,6 +2244,9 @@ pub(in super::super) fn match_expression(c: &mut Checker, m: &Match) {
             let subject = remaining.clone();
             if single(&value) {
                 remaining = c.remove(remaining, &value);
+            }
+            if !comparable {
+                continue;
             }
             let Some(result) = identical(&subject, &value) else {
                 c.no_condition(cond.span(), "match.alwaysTrue");

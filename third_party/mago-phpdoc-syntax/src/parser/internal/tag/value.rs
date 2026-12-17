@@ -9,6 +9,7 @@ use crate::error::ParseError;
 use crate::parser::PHPDocParser;
 use crate::token::TokenKind;
 use mago_allocator::Arena;
+use mago_span::HasSpan;
 
 impl<'arena, A> PHPDocParser<'arena, A>
 where
@@ -68,6 +69,13 @@ where
         } else {
             None
         };
+        // Pun: phpdoc-parser's parseOptionalDescription() requires whitespace before the description when there is
+        // no variable, so a type with something stuck to it (`@var Collection;`) makes the whole tag invalid
+        if variable.is_none()
+            && self.stream.lookahead(0).is_some_and(|token| token.start.offset == r#type.span().end.offset)
+        {
+            return Err(ParseError::UnexpectedToken(self.stream.peek()?.span_for(self.file_id())));
+        }
         let description = self.parse_optional_description(variable.is_none())?;
 
         Ok(TagValue::Var(VarTagValue { r#type, variable, description }))

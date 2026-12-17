@@ -1,7 +1,9 @@
 //! pest-plugin-phpstan's return types for expectations: `PestFunctionReturnTypeExtension` (`expect($value)` is an
 //! `Expectation` of the value's type), `ExpectationMethodReturnTypeExtension` (a matcher of `Mixins\Expectation`
 //! called on an `Expectation` returns an `Expectation`, narrowed by the type matchers such as `toBeString()`) and
-//! `OppositeExpectationMethodReturnTypeExtension` (one called through `->not` returns the `Expectation` again).
+//! `OppositeExpectationMethodReturnTypeExtension` (one called through `->not` returns the `Expectation` again), and
+//! `HigherOrderExpectationTypeExtension`'s method calls (a method of the value, called on an expectation, is a
+//! `HigherOrderExpectation` of what it returns).
 
 use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
 use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
@@ -27,6 +29,7 @@ use mago_word::Word;
 const EXPECTATION: &[u8] = b"Pest\\Expectation";
 const OPPOSITE: &[u8] = b"Pest\\Expectations\\OppositeExpectation";
 const MIXIN: &[u8] = b"Pest\\Mixins\\Expectation";
+const HIGHER_ORDER: &[u8] = b"Pest\\Expectations\\HigherOrderExpectation";
 
 static FUNCTION_META: ProviderMeta = ProviderMeta::new(
     "pun-pest-expect",
@@ -37,6 +40,12 @@ static METHOD_META: ProviderMeta = ProviderMeta::new(
     "pun-pest-expectation-methods",
     "pun",
     "pest-plugin-phpstan's expectation matcher return types",
+);
+
+static HIGHER_ORDER_META: ProviderMeta = ProviderMeta::new(
+    "pun-pest-higher-order-expectation-methods",
+    "pun",
+    "pest-plugin-phpstan's higher order expectation method types",
 );
 
 fn expectation(codebase: &CodebaseMetadata, value: TUnion) -> Option<TUnion> {
@@ -302,6 +311,124 @@ fn expectation_value(codebase: &CodebaseMetadata, ty: &TUnion) -> Option<TUnion>
     Some(values.fold(first, |all, v| {
         mago_codex::ttype::combine_union_types(&all, &v, codebase, Default::default())
     }))
+}
+
+/// `HigherOrderExpectationTypeExtension::resolveMethodCall()`: a method an `Expectation` doesn't have (one `__call()`
+/// answers) is called on its value, and returns a `HigherOrderExpectation` of the original expectation and what the
+/// value's method returns. On a `HigherOrderExpectation`, its own methods keep their types, a method of the original
+/// expectation (a matcher) goes back to the original value, and any other is called on the current value.
+pub(crate) struct HigherOrder;
+
+impl Provider for HigherOrder {
+    fn meta() -> &'static ProviderMeta {
+        &HIGHER_ORDER_META
+    }
+}
+
+impl MethodReturnTypeProvider for HigherOrder {
+    fn targets() -> &'static [MethodTarget] {
+        static TARGETS: [MethodTarget; 3] = [
+            MethodTarget::all_methods(EXPECTATION),
+            MethodTarget::all_methods(HIGHER_ORDER),
+            MethodTarget::all_methods(MIXIN),
+        ];
+        &TARGETS
+    }
+
+    fn get_return_type(
+        &self,
+        context: &ProviderContext<'_, '_, '_>,
+        _: &[u8],
+        method: &[u8],
+        invocation: &InvocationInfo<'_, '_, '_>,
+    ) -> Option<TUnion> {
+        let codebase = context.codebase();
+        let target = invocation.inner().target.get_method_context()?;
+        let declaring = target.declaring_method_id?;
+        // the class has no such method: the analyzer reached its `__call()`
+        let magic = (declaring.get_method_name().as_bytes()).eq_ignore_ascii_case(b"__call");
+        let span = receiver(context, invocation, method)?;
+        let receiver = context.get_expression_type(&span)?;
+        // getType(): a `never` receiver is left alone
+        if receiver.is_never() {
+            return None;
+        }
+        let [TAtomic::Object(TObject::Named(receiver))] = receiver.types.as_ref() else {
+            return None;
+        };
+        let parameter = |i: usize| {
+            (receiver.get_type_parameters())
+                .and_then(|p| p.get(i))
+                .cloned()
+                .unwrap_or_else(get_mixed)
+        };
+        if receiver.name.as_bytes().eq_ignore_ascii_case(EXPECTATION) {
+            // resolveExpectationMethodCall(): isKnownExpectationMethod() keeps the method's own type
+            if !magic {
+                return None;
+            }
+            let value = parameter(0);
+            let returned = value_method(context, invocation, &value, method);
+            return generic(
+                codebase,
+                HIGHER_ORDER,
+                vec![expectation(codebase, value)?, returned],
+            );
+        }
+        if !receiver.name.as_bytes().eq_ignore_ascii_case(HIGHER_ORDER) {
+            return None;
+        }
+        // resolveHigherOrderMethodCall()
+        let original = parameter(0);
+        if !magic {
+            // isNativeHigherOrderExpectationMethod() (`and()` among them) keeps the method's own type
+            if (declaring.get_class_name().as_bytes()).eq_ignore_ascii_case(HIGHER_ORDER) {
+                return None;
+            }
+            // Expectation::hasMethod(): an assertion on the original expectation's value
+            let value = expectation_value(codebase, &original).unwrap_or_else(get_mixed);
+            return generic(codebase, HIGHER_ORDER, vec![original, value]);
+        }
+        let returned = value_method(context, invocation, &parameter(1), method);
+        generic(codebase, HIGHER_ORDER, vec![original, returned])
+    }
+}
+
+/// `resolveMethodReturnType()`: what the value's method returns for the call's arguments, with `void` read as
+/// `null`, or `mixed` when no member of the value has the method.
+fn value_method(
+    context: &ProviderContext<'_, '_, '_>,
+    invocation: &InvocationInfo<'_, '_, '_>,
+    value: &TUnion,
+    method: &[u8],
+) -> TUnion {
+    let codebase = context.codebase();
+    let returned: Vec<TUnion> = (value.types.iter())
+        .filter_map(|atomic| {
+            let TAtomic::Object(TObject::Named(object)) = atomic else {
+                return None;
+            };
+            let returned = crate::rules::larastan_method_type(
+                codebase,
+                object.name.as_bytes(),
+                object,
+                method,
+                Some((context, invocation)),
+            )?;
+            Some(if returned.is_void() {
+                get_null()
+            } else {
+                returned
+            })
+        })
+        .collect();
+    let mut returned = returned.into_iter();
+    let Some(first) = returned.next() else {
+        return get_mixed();
+    };
+    returned.fold(first, |all, r| {
+        mago_codex::ttype::combine_union_types(&all, &r, codebase, Default::default())
+    })
 }
 
 /// `HigherOrderExpectationTypeExtension::resolveExpectationPropertyFetch()`'s `->not`: an `OppositeExpectation` of

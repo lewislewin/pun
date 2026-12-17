@@ -276,6 +276,9 @@ fn replace_template_parameter(
         get_root_template_type(inferred_lower_bounds, parameter_name, defining_entity, HashSet::default(), codebase);
 
     if let Some(traversed_type) = traversed_type {
+        // Pun: TemplateTypeHelper::resolveTemplateTypes() reads a template inferred as ErrorType (a callback returning
+        // an undefined property) as its bound: `map()` then gives `Collection<int, mixed>`, not `Collection<int, *ERROR*>`
+        let traversed_type = if traversed_type.is_error() { constraint.clone() } else { traversed_type };
         let mut template_type_inner = if !constraint.is_mixed()
             && (traversed_type.is_mixed() || (polarity == Variance::Contravariant && traversed_type.is_placeholder()))
         {

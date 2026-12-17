@@ -1,0 +1,82 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "scope.php",
+   "line": 10,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 13,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 23,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 28,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 31,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 40,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 43,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 50,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 52,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 59,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "scope.php",
+   "line": 65,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property SwitchClosureScope\\Box::$label.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  }
+ ]
+}

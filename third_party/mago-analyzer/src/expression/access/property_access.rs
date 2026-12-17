@@ -12,6 +12,7 @@ use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
 use mago_codex::ttype::expander::expand_union;
+use mago_codex::ttype::get_error;
 use mago_codex::ttype::get_mixed;
 use mago_codex::ttype::get_mixed_maybe_from_loop;
 use mago_codex::ttype::get_never;
@@ -197,6 +198,7 @@ where
 
     let mut resulting_expression_type = None;
     if !resolution_result.has_error_path {
+        let no_properties = resolution_result.properties.is_empty();
         for resolved_property in resolution_result.properties {
             resulting_expression_type = Some(add_optional_union_type(
                 resolved_property.property_type,
@@ -227,6 +229,17 @@ where
 
         if resolution_result.encountered_mixed && is_isset_from_loop_mixed(artifacts.get_expression_type(object)) {
             resulting_expression_type = Some(get_mixed_maybe_from_loop(true));
+        }
+
+        // Pun: PropertyFetchHandler reads a property no class of the receiver has (an interface's, a final class's)
+        // as ErrorType, not as `null` or `mixed`, so a call it is passed to cannot infer a template from it
+        if resolution_result.has_missing_property
+            && no_properties
+            && !resolution_result.has_ambiguous_path
+            && !resolution_result.encountered_mixed
+            && !block_context.flags.inside_isset()
+        {
+            resulting_expression_type = Some(get_error());
         }
     }
 

@@ -1,0 +1,42 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 4
+  },
+  "files": {
+    "types.php": {
+      "errors": 4,
+      "messages": [
+        {
+          "message": "Access to an undefined property SwitchCaseGuards\\Item::$canCancel.",
+          "line": 12,
+          "ignorable": true,
+          "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+          "identifier": "property.notFound"
+        },
+        {
+          "message": "Access to an undefined property SwitchCaseGuards\\Item::$canCancel.",
+          "line": 16,
+          "ignorable": true,
+          "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+          "identifier": "property.notFound"
+        },
+        {
+          "message": "Access to an undefined property SwitchCaseGuards\\Item::$canCancel.",
+          "line": 26,
+          "ignorable": true,
+          "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+          "identifier": "property.notFound"
+        },
+        {
+          "message": "Access to an undefined property SwitchCaseGuards\\Item::$canCancel.",
+          "line": 30,
+          "ignorable": true,
+          "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property",
+          "identifier": "property.notFound"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

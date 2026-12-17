@@ -1,0 +1,119 @@
+{
+  "level": 6,
+  "errors": [
+    {
+      "line": 71,
+      "identifier": "missingType.generics",
+      "message": "Function TemplateResolution\\calls() has parameter $raw with generic class TemplateResolution\\Box but does not specify its types: TKey, TValue",
+      "tip": null
+    },
+    {
+      "line": 73,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Outcome::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 73,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type TMapValue in call to method TemplateResolution\\Box<int,int>::map()",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    },
+    {
+      "line": 74,
+      "identifier": "method.unresolvableReturnType",
+      "message": "Return type of call to method TemplateResolution\\Box<int,int>::values() contains unresolvable type.",
+      "tip": null
+    },
+    {
+      "line": 75,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Outcome::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 75,
+      "identifier": "argument.unresolvableType",
+      "message": "Parameter #1 $callback of method TemplateResolution\\Box<int,int>::map() contains unresolvable type.",
+      "tip": null
+    },
+    {
+      "line": 75,
+      "identifier": "method.unresolvableReturnType",
+      "message": "Return type of call to method TemplateResolution\\Box<int,array<string, mixed>>::all() contains unresolvable type.",
+      "tip": null
+    },
+    {
+      "line": 75,
+      "identifier": "method.unresolvableReturnType",
+      "message": "Return type of call to method TemplateResolution\\Box<int,int>::map() contains unresolvable type.",
+      "tip": null
+    },
+    {
+      "line": 76,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Plain::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 76,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: TemplateResolution\\Box<int, mixed>",
+      "tip": null
+    },
+    {
+      "line": 76,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type TMapValue in call to method TemplateResolution\\Box<int,int>::map()",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    },
+    {
+      "line": 77,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Plain::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 77,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type TMapValue in call to method TemplateResolution\\Box<int,int>::map()",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    },
+    {
+      "line": 78,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Plain::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 79,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Outcome::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 79,
+      "identifier": "function.resultUnused",
+      "message": "Call to function TemplateResolution\\wrap() on a separate line has no effect.",
+      "tip": null
+    },
+    {
+      "line": 79,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type T in call to function TemplateResolution\\wrap",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    },
+    {
+      "line": 80,
+      "identifier": "property.notFound",
+      "message": "Access to an undefined property TemplateResolution\\Plain::$missing.",
+      "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+    },
+    {
+      "line": 80,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: *ERROR*",
+      "tip": null
+    }
+  ]
+}

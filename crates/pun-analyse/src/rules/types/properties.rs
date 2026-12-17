@@ -323,6 +323,16 @@ fn find_on<'a>(
             has_static_property(c, k, &f.name)
         }
     };
+    // Larastan's ModelAccessorExtension answers before PHPStan's `@property` tags, for a property the model doesn't
+    // declare natively, and whether or not a tag names it: the write takes the accessor's ModelProperty
+    if f.instance
+        && !native_only
+        && c.larastan.is_some()
+        && let &[class] = classes.as_slice()
+        && let Some(p) = accessor_property(c, f, class)
+    {
+        return Some(p);
+    }
     let class = *classes.first().filter(|_| classes.iter().all(|k| has(k)))?;
     let name = String::from_utf8_lossy(&f.name[1..]).into_owned();
     let magic_property = || {
@@ -333,6 +343,7 @@ fn find_on<'a>(
         Some((c.codebase.get_class_like(declaring.as_bytes())?, meta, true))
     };
     let mut shadowed = None;
+    let mut origin_trait = None;
     let (declaring, mut meta, mut magic) = match c.declared_property(class, &f.name) {
         Some((declaring, origin, meta)) => match magic_property() {
             Some(m)
@@ -352,7 +363,10 @@ fn find_on<'a>(
                 shadowed = Some((declaring, meta));
                 m
             }
-            _ => (declaring, meta, false),
+            _ => {
+                origin_trait = Some(origin);
+                (declaring, meta, false)
+            }
         },
         None => magic_property()?,
     };
@@ -390,7 +404,14 @@ fn find_on<'a>(
                 .map_or(readable, |t| c.to_phpstan(&t.type_union)),
         }
     } else {
-        declared::property_of(c, declaring, meta, &f.name[1..])
+        match origin_trait.filter(|o| {
+            o.kind == mago_codex::symbol::SymbolKind::Trait
+                && declaring.kind == mago_codex::symbol::SymbolKind::Trait
+                && o.name != declaring.name
+        }) {
+            Some(origin) => nested_trait_property(c, declaring, origin, meta, &f.name[1..]),
+            None => declared::property_of(c, declaring, meta, &f.name[1..]),
+        }
     };
     // PHPStan resolves a trait's property in the class using the trait, with the trait's templates as its `@use`
     // tag gives them.
@@ -491,6 +512,79 @@ fn find_on<'a>(
     })
 }
 
+/// A property that `user`, a trait, takes from a trait it uses, directly or through others: PHPStan resolves it in
+/// the trait that declares it, with that trait's templates as each `@use` tag down the chain gives them, so the
+/// templates left belong to `user`.
+fn nested_trait_property(
+    c: &Checker,
+    user: &ClassLikeMetadata,
+    origin: &ClassLikeMetadata,
+    meta: &PropertyMetadata,
+    name: &[u8],
+) -> Type {
+    let ty = declared::property_of(c, origin, meta, name);
+    let Some(path) = trait_path(c, user, origin.name, 0) else {
+        return ty;
+    };
+    path.windows(2).rev().fold(ty, |ty, pair| {
+        let (names, args): (Vec<String>, Vec<Type>) =
+            declared::trait_templates(c, pair[1], pair[0])
+                .into_iter()
+                .unzip();
+        let scope = format!("class {}", declared::original_name(pair[1]));
+        with_args(&ty, &scope, &names, &args)
+    })
+}
+
+/// The traits from `from` to `to`, both included, each using the next.
+fn trait_path<'a>(
+    c: &Checker<'a, '_>,
+    from: &'a ClassLikeMetadata,
+    to: Word,
+    depth: usize,
+) -> Option<Vec<&'a ClassLikeMetadata>> {
+    if from.name == to {
+        return Some(vec![from]);
+    }
+    if depth > super::super::overriding::ANCESTRY {
+        return None;
+    }
+    from.direct_trait_names().find_map(|t| {
+        let used = c.codebase.get_class_like(t.as_bytes())?;
+        let mut path = trait_path(c, used, to, depth + 1)?;
+        path.insert(0, from);
+        Some(path)
+    })
+}
+
+/// ModelPropertyHelper::getAccessor(): a ModelProperty declared by the model it is read on, writable, with the
+/// accessor's writable type (a legacy `get*Attribute()`'s return type, `mixed` when it has none).
+fn accessor_property<'a>(
+    c: &Checker<'a, '_>,
+    f: &Fetch,
+    class: &'a ClassLikeMetadata,
+) -> Option<Prop<'a>> {
+    static META: std::sync::LazyLock<PropertyMetadata> = std::sync::LazyLock::new(|| {
+        PropertyMetadata::new(
+            mago_codex::misc::VariableIdentifier(word(b"$")),
+            mago_codex::metadata::flags::MetadataFlags::empty(),
+        )
+    });
+    let name = String::from_utf8_lossy(&f.name[1..]).into_owned();
+    let ty = crate::laravel::accessor_write_over_tag(c.codebase, class.name.as_bytes(), &name)?;
+    Some(Prop {
+        declaring: class,
+        meta: &META,
+        name,
+        display: c.display(class),
+        writable: Some(c.to_phpstan(&ty)),
+        phpdoc_readonly: false,
+        private_mutation: false,
+        native_readonly: false,
+        private: false,
+    })
+}
+
 fn native_writable(
     c: &Checker,
     declaring: &ClassLikeMetadata,
@@ -580,7 +674,7 @@ fn in_own_hook(f: &Fetch, p: &PropertyMetadata) -> bool {
     this && p.span.is_some_and(|s| s.has_offset(f.at.start.offset))
 }
 
-fn distance(c: &Checker, class: &ClassLikeMetadata, of: &Word) -> usize {
+pub(in super::super) fn distance(c: &Checker, class: &ClassLikeMetadata, of: &Word) -> usize {
     let mut at = 0;
     let mut current = Some(class);
     loop {

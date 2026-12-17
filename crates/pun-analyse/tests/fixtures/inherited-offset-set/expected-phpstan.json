@@ -1,0 +1,26 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 2
+  },
+  "files": {
+    "types.php": {
+      "errors": 2,
+      "messages": [
+        {
+          "message": "Offset 'spa' does not exist on InheritedOffsetSet\\Lines.",
+          "line": 49,
+          "ignorable": true,
+          "identifier": "offsetAccess.notFound"
+        },
+        {
+          "message": "Offset 'spa' does not exist on InheritedOffsetSet\\Models<string>.",
+          "line": 51,
+          "ignorable": true,
+          "identifier": "offsetAccess.notFound"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

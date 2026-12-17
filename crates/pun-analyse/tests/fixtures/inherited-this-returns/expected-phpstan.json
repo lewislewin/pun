@@ -1,0 +1,26 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 2
+  },
+  "files": {
+    "types.php": {
+      "errors": 2,
+      "messages": [
+        {
+          "message": "Method InheritedThis\\Child::make() should return InheritedThis\\Box<$this(InheritedThis\\Child)> but returns InheritedThis\\Other.",
+          "line": 32,
+          "ignorable": true,
+          "identifier": "return.type"
+        },
+        {
+          "message": "Method InheritedThis\\Bare::make() should return InheritedThis\\Box<$this(InheritedThis\\Bare)> but returns InheritedThis\\Other.",
+          "line": 44,
+          "ignorable": true,
+          "identifier": "return.type"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

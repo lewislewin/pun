@@ -293,6 +293,3 @@ tests/Type/data/throw.php
 tests/Type/data/pun-object-shapes.php:108
 # a child return type's message names the parent's `collection-of<int, Model>` stub type as written; Pun names it resolved
 tests/Type/data/pun-builder-overrides.php
-# a closure whose native parameter type (`HasMany`) is narrower than the relation `with()` passes it
-# (`Relation<*, *, *>`) is not reported as an argument.type when the relation is unknown
-tests/Type/data/pun-written-relation-hints.php

@@ -85,6 +85,41 @@ namespace Pest\Expectations {
     use Pest\Expectation;
 
     /**
+     * @template TOriginalValue
+     * @template TValue
+     *
+     * @mixin Expectation<TOriginalValue>
+     */
+    final class HigherOrderExpectation
+    {
+        /**
+         * @param  Expectation<TOriginalValue>  $original
+         * @param  TValue  $value
+         */
+        public function __construct(private readonly Expectation $original, mixed $value) {}
+
+        /**
+         * @template TExpectValue
+         *
+         * @param  TExpectValue  $value
+         * @return Expectation<TExpectValue>
+         */
+        public function and(mixed $value): Expectation
+        {
+            return new Expectation($value);
+        }
+
+        /**
+         * @param  array<int, mixed>  $arguments
+         * @return self<TOriginalValue, mixed>
+         */
+        public function __call(string $name, array $arguments): self
+        {
+            return $this;
+        }
+    }
+
+    /**
      * @template TValue
      *
      * @mixin Expectation<TValue>

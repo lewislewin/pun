@@ -775,6 +775,17 @@ pub(crate) fn accessor_type(
     class: &str,
     property: &str,
 ) -> Option<TUnion> {
+    accessor_part(codebase, class, property, 0)
+}
+
+/// ModelPropertyHelper::getAccessor(): the readable (`index` 0, `TGet`) or writable (`index` 1, `TSet`) type of
+/// a model's accessor. A legacy `get*Attribute()` gives its return type for both.
+fn accessor_part(
+    codebase: &CodebaseMetadata,
+    class: &str,
+    property: &str,
+    index: usize,
+) -> Option<TUnion> {
     let Some(method) = codebase.get_declaring_method(class.as_bytes(), camel(property).as_bytes())
     else {
         let getter = format!("get{}Attribute", studly(property));
@@ -795,10 +806,8 @@ pub(crate) fn accessor_type(
         [TAtomic::Object(TObject::Named(n))]
             if is_named(&TAtomic::Object(TObject::Named(n.clone())), ATTRIBUTE) =>
         {
-            n.type_parameters
-                .as_deref()
-                .and_then(|p| p.first())
-                .cloned()
+            let parameters = n.type_parameters.as_deref().filter(|p| !p.is_empty())?;
+            Some(parameters.get(index).cloned().unwrap_or_else(get_mixed))
         }
         _ => None,
     }
@@ -810,6 +819,25 @@ pub(crate) fn accessor_over_tag(
     codebase: &CodebaseMetadata,
     class: &[u8],
     property: &str,
+) -> Option<TUnion> {
+    accessor_part_over_tag(codebase, class, property, 0)
+}
+
+/// The type [accessor_over_tag] answers for a write: Larastan's ModelProperty::getWritableType(), an `Attribute`
+/// accessor's `TSet`, or a legacy `get*Attribute()`'s return type (a `set*Attribute()` mutator plays no part).
+pub(crate) fn accessor_write_over_tag(
+    codebase: &CodebaseMetadata,
+    class: &[u8],
+    property: &str,
+) -> Option<TUnion> {
+    accessor_part_over_tag(codebase, class, property, 1)
+}
+
+fn accessor_part_over_tag(
+    codebase: &CodebaseMetadata,
+    class: &[u8],
+    property: &str,
+    index: usize,
 ) -> Option<TUnion> {
     if !codebase.is_instance_of(class, MODEL.as_bytes()) {
         return None;
@@ -830,7 +858,7 @@ pub(crate) fn accessor_over_tag(
         .original_name
         .as_str_lossy()
         .into_owned();
-    accessor_type(codebase, &name, property)
+    accessor_part(codebase, &name, property, index)
 }
 
 /// The model a class that neither declares `property` nor is a model names in its `@mixin` tags.
@@ -904,23 +932,28 @@ impl ModelAttributes {
     ) -> Option<TUnion> {
         let class = object.name.as_bytes();
         let dollar = format!("${name}");
-        if let Some(ty) = accessor_over_tag(codebase, class, name) {
-            return Some(ty);
-        }
-        if let Some(ty) = codebase.get_property_type(class, dollar.as_bytes()) {
-            let mut ty = ty.clone();
+        let expanded = |mut ty: TUnion| {
             let options = TypeExpansionOptions {
                 self_class: Some(codebase.get_class_like(class)?.name),
                 static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
                 ..Default::default()
             };
             expand_union(codebase, &mut ty, &options);
-            return Some(ty);
+            Some(ty)
+        };
+        // an accessor's return type is expanded as a declared property's is: a raw generic class
+        // (`getRevenueCentresAttribute(): Collection`) gets its template bounds, as PHPStan's ObjectType does,
+        // not its unresolved templates
+        if let Some(ty) = accessor_over_tag(codebase, class, name) {
+            return expanded(ty);
+        }
+        if let Some(ty) = codebase.get_property_type(class, dollar.as_bytes()) {
+            return expanded(ty.clone());
         }
         if codebase.is_instance_of(class, MODEL.as_bytes())
             && let Some(ty) = accessor_type(codebase, &object.name.as_str_lossy(), name)
         {
-            return Some(ty);
+            return expanded(ty);
         }
         if let Some(ty) = self
             .models
@@ -1119,6 +1152,9 @@ impl ExpressionHook for ModelAttributes {
         let (mut short_circuits, mut properties, mut non_nullable) = (false, 0, 0);
         // The `@property` tag types an accessor replaced: the analyzer remembers the fetch as the tag's type
         let mut replaced_tags = Vec::new();
+        let objects = (object_type.types.iter())
+            .filter(|a| matches!(a, TAtomic::Object(_)))
+            .count();
         for atomic in object_type.types.iter() {
             let ty = match atomic {
                 TAtomic::Null if nullsafe => {
@@ -1189,8 +1225,12 @@ impl ExpressionHook for ModelAttributes {
                             if declared
                                 && let Some(tag) = codebase
                                     .get_class_like(class)
-                                    .and_then(|k| k.magic_property_ids.get(&Word::new(dollar.as_bytes())))
-                                    .and_then(|d| codebase.get_magic_property(d.as_bytes(), dollar.as_bytes()))
+                                    .and_then(|k| {
+                                        k.magic_property_ids.get(&Word::new(dollar.as_bytes()))
+                                    })
+                                    .and_then(|d| {
+                                        codebase.get_magic_property(d.as_bytes(), dollar.as_bytes())
+                                    })
                                     .and_then(|p| p.type_metadata.as_ref())
                             {
                                 replaced_tags.push(tag.type_union.clone());
@@ -1204,12 +1244,9 @@ impl ExpressionHook for ModelAttributes {
                         None if !declared
                             && context.codebase().is_instance_of(class, MODEL.as_bytes()) =>
                         {
-                            match collections::relation_property(context.codebase(), n, &name) {
-                                Some(ty) => ty,
-                                None if native.is_none()
+                            let lacks = || {
+                                native.is_none()
                                     && n.intersection_types.is_none()
-                                    && context.get_expression_type(expr).is_some_and(|t| t.is_mixed())
-                                    && !context.block_context().flags.inside_assignment()
                                     && context.codebase().get_class_like(class).is_some_and(|k| {
                                         k.mixins.iter().flat_map(|m| m.type_union.types.iter()).all(|m| {
                                             matches!(m, TAtomic::Object(TObject::Named(m)) if {
@@ -1220,7 +1257,18 @@ impl ExpressionHook for ModelAttributes {
                                                     })
                                             })
                                         })
-                                    }) =>
+                                    })
+                            };
+                            match collections::relation_property(context.codebase(), n, &name) {
+                                Some(ty) => ty,
+                                // UnionType::getProperty(): the property of a union is read on the members that
+                                // have it (`Payment|BasketItem`'s `payable` is the payment's relation)
+                                None if objects > 1 && lacks() => continue,
+                                None if context
+                                    .get_expression_type(expr)
+                                    .is_some_and(|t| t.is_mixed())
+                                    && !context.block_context().flags.inside_assignment()
+                                    && lacks() =>
                                 {
                                     get_error()
                                 }

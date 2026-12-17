@@ -1,0 +1,48 @@
+{
+ "phpstan": "2.3.1",
+ "level": 6,
+ "errors": [
+  {
+   "file": "isset.php",
+   "line": 68,
+   "identifier": "nullCoalesce.property",
+   "message": "Property IssetReflection\\Entity::$attributes (array<string, mixed>) on left side of ?? is not nullable."
+  },
+  {
+   "file": "isset.php",
+   "line": 90,
+   "identifier": "isset.property",
+   "message": "Property IssetReflection\\AddOperation::$response (IssetReflection\\Org) in isset() is not nullable."
+  },
+  {
+   "file": "isset.php",
+   "line": 117,
+   "identifier": "isset.property",
+   "message": "Property IssetReflection\\EventHandler::$basket (IssetReflection\\Org) in isset() is not nullable."
+  },
+  {
+   "file": "isset.php",
+   "line": 124,
+   "identifier": "phpDoc.parseError",
+   "message": "PHPDoc tag @var has invalid value (Org;): Unexpected token \";\", expected TOKEN_HORIZONTAL_WS at offset 19 on line 2"
+  },
+  {
+   "file": "isset.php",
+   "line": 126,
+   "identifier": "missingType.property",
+   "message": "Property IssetReflection\\SlotsGenerator::$exclude has no type specified."
+  },
+  {
+   "file": "isset.php (in context of class IssetReflection\\Controller)",
+   "line": 27,
+   "identifier": "nullCoalesce.property",
+   "message": "Property IssetReflection\\Controller::$org (IssetReflection\\Org) on left side of ??= is not nullable."
+  },
+  {
+   "file": "isset.php (in context of class IssetReflection\\Issuer)",
+   "line": 27,
+   "identifier": "nullCoalesce.property",
+   "message": "Property IssetReflection\\Issuer::$org (IssetReflection\\Org) on left side of ??= is not nullable."
+  }
+ ]
+}

@@ -360,7 +360,15 @@ impl Doc {
                     returns.push((rank, (tag.clone(), node)));
                 }
             } else if let Some(rank) = order(&VAR_TAGS, tag) {
-                if let Some((node, rest)) = type_value(value) {
+                // phpdoc-parser's parseVarTagValue(): without a variable, the description after the type starts
+                // after whitespace and not with `|` or `&`, or the tag is invalid (`@var Collection;`)
+                if let Ok((node, offset)) = phpdoc::parse_prefix(value)
+                    && (value[offset..].trim_ascii_start().starts_with(b"$")
+                        || value.get(offset).is_none_or(|b| {
+                            !matches!(b, b'|' | b'&') && value[offset - 1].is_ascii_whitespace()
+                        }))
+                {
+                    let rest = value[offset..].trim_ascii_start();
                     let name = rest
                         .strip_prefix(b"$")
                         .map(|n| {

@@ -1,0 +1,20 @@
+{
+  "totals": {
+    "errors": 0,
+    "file_errors": 1
+  },
+  "files": {
+    "types.php": {
+      "errors": 1,
+      "messages": [
+        {
+          "message": "Negated boolean expression is always false.",
+          "line": 29,
+          "ignorable": true,
+          "identifier": "booleanNot.alwaysFalse"
+        }
+      ]
+    }
+  },
+  "errors": []
+}

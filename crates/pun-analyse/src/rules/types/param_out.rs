@@ -1024,7 +1024,8 @@ pub(in super::super) fn function(c: &mut Checker, f: &Function) {
 }
 
 pub(in super::super) fn method(c: &mut Checker, m: &Method) {
-    if c.level < 3 || c.in_trait().is_some() {
+    // a trait's method is checked in the context of each class using it, as PHPStan's rules see it there
+    if c.level < 3 {
         return;
     }
     let MethodBody::Concrete(block) = &m.body else {

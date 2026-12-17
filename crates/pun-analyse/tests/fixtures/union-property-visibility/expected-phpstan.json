@@ -1,0 +1,12 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "union.php",
+   "line": 37,
+   "identifier": "property.protected",
+   "message": "Access to protected property UnionPropertyVisibility\\Model|UnionPropertyVisibility\\Plain::$items.",
+   "tip": null
+  }
+ ]
+}

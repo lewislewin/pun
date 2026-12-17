@@ -176,6 +176,18 @@ pub(in super::super) fn offset_set(c: &Checker, t: &Type) -> Option<(Type, Type)
     let builtin = class
         .and_then(|k| k.methods.get("offsetset"))
         .and_then(|m| m.variants.first());
+    // ObjectType::hasOffsetValueType() reads offsetSet() on the receiver's class, so an inherited one takes the
+    // arguments the class gives its ancestor: `LedgerLineCollection extends EloquentCollection<int, LedgerLine>` takes
+    // `int|null` keys from Collection::offsetSet()
+    let same = c.reflected_name(declaring.name.as_bytes()) == c.reflected_name(name.as_bytes());
+    let inherited = if same {
+        None
+    } else {
+        symbols::lookup(&c.reflected_name(name.as_bytes())).and_then(|k| {
+            let d = symbols::lookup(&c.reflected_name(declaring.name.as_bytes()))?;
+            pun_phpstan::types::ancestor_args(&k, &d.name, args)
+        })
+    };
     let param = |i: usize| {
         let ty = match builtin {
             Some(v) => pun_phpstan::resolve::resolve_str(&v.params.get(i)?.ty, None),
@@ -186,12 +198,11 @@ pub(in super::super) fn offset_set(c: &Checker, t: &Type) -> Option<(Type, Type)
                 .as_ref()
                 .map_or_else(mixed, |t| c.to_phpstan(&t.type_union)),
         };
-        let same = c.reflected_name(declaring.name.as_bytes()) == c.reflected_name(name.as_bytes());
         Some(
-            if same {
-                with_args(&ty, &scope, &names, args)
-            } else {
-                ty
+            match &inherited {
+                _ if same => with_args(&ty, &scope, &names, args),
+                Some(inherited) => with_args(&ty, &scope, &names, inherited),
+                None => ty,
             }
             .resolve_to_bounds(),
         )

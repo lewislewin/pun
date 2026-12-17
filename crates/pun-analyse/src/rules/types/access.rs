@@ -507,13 +507,22 @@ fn named_property_fetch(
         return;
     }
     // ClassReflection::getProperty(): a native property the scope cannot read leaves the read to a `@property` tag or
-    // an extension's property (Larastan's relation `changes` beside Model's protected `$changes`)
-    let tagged = t.object_class_names().iter().any(|n| {
-        matches!(c.class_like(n), Lookup::Found(k)
-            if property_access::allows_dynamic_properties(c, k)
-                && (k.magic_property_ids.contains_key(&word(property))
-                    || (c.class_reflection_extensions()).any(|e| e.has_property(c, k, property))))
-    });
+    // an extension's property (Larastan's relation `changes` beside Model's protected `$changes`). A union's property
+    // is public only when every member's is, so each member that declares the property natively needs one
+    // (`Order|Collection`'s `$items`: the model's relation doesn't make the collection's protected `$items` readable).
+    let natives: Vec<String> = (t.object_class_names().into_iter())
+        .filter(|n| {
+            matches!(c.class_like(n), Lookup::Found(k)
+                if c.codebase.get_declaring_property_class(k.name.as_bytes(), property).is_some())
+        })
+        .collect();
+    let tagged = !natives.is_empty()
+        && natives.iter().all(|n| {
+            matches!(c.class_like(n), Lookup::Found(k)
+                if property_access::allows_dynamic_properties(c, k)
+                    && (k.magic_property_ids.contains_key(&word(property))
+                        || (c.class_reflection_extensions()).any(|e| e.has_property(c, k, property))))
+        });
     if tagged {
         return;
     }

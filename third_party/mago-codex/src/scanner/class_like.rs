@@ -6,6 +6,7 @@ use mago_names::kind::NameKind;
 use mago_names::scope::NamespaceScope;
 use mago_phpdoc_syntax::cst::ConstantExpression;
 use mago_phpdoc_syntax::cst::TagValue;
+use mago_phpdoc_syntax::cst::TagVendor;
 use mago_phpdoc_syntax::cst::Visibility as DocblockVisibility;
 use mago_reporting::Annotation;
 use mago_reporting::Issue;
@@ -1154,87 +1155,87 @@ where
             codebase.function_likes.insert(method_id, Box::new(function_like_metadata));
         }
 
-        for tag in document.tags() {
-            let (property, is_read, is_write) = match &tag.value {
-                TagValue::Property(property) => (property, true, true),
-                TagValue::PropertyRead(property) => (property, true, false),
-                TagValue::PropertyWrite(property) => (property, false, true),
-                _ => continue,
-            };
-
-            let property_name = word(property.variable.value);
-            let type_metadata = if let Some(property_type) = property.r#type {
-                match get_type_metadata_from_type(property_type, Some(original_name), &type_context, scope) {
-                    Ok(type_metadata) => Some(type_metadata),
-                    Err(typing_error) => {
-                        class_like_metadata.issues.push(typing_error_issue(
-                            "Could not resolve the property type in the `@property` tag.",
-                            ScanningIssueKind::InvalidPropertyTag,
-                            &typing_error,
-                        ));
-
-                        None
+        // Pun: PhpDocNodeResolver::resolvePropertyTags(). PHPStan reads only `@property*` and `@phpstan-property*`
+        // tags: all `@property` tags first (`@phpstan-` after the plain ones), then the `@property-read` tags, then
+        // the `@property-write` tags. A later tag for a name replaces the earlier one; a `@property-read` tag keeps
+        // the writable type it replaces, and a `@property-write` tag the readable one.
+        type Tagged = Option<Option<TypeMetadata>>;
+        let mut resolved: Vec<(Word, Tagged, Tagged, bool)> = Vec::new();
+        let vendors = [None, Some(TagVendor::PhpStan)];
+        for (kind, vendor) in [0, 1, 2].into_iter().flat_map(|kind| vendors.map(|vendor| (kind, vendor))) {
+            for tag in document.tags() {
+                let property = match (&tag.value, kind) {
+                    (TagValue::Property(property), 0)
+                    | (TagValue::PropertyRead(property), 1)
+                    | (TagValue::PropertyWrite(property), 2)
+                        if tag.vendor == vendor =>
+                    {
+                        property
                     }
-                }
-            } else {
-                None
-            };
+                    _ => continue,
+                };
 
-            // `@property-read` and `@property-write` tags for the same property combine into
-            // one readable and writable declaration; the later tag must not replace the earlier.
-            if let Some(existing_property) = class_like_metadata.magic_properties.get_mut(&property_name) {
-                let existing_is_write_only = existing_property.flags.is_writeonly();
-                let existing_is_read_only = existing_property.flags.is_readonly();
+                let property_name = word(property.variable.value);
+                let type_metadata = if let Some(property_type) = property.r#type {
+                    match get_type_metadata_from_type(property_type, Some(original_name), &type_context, scope) {
+                        Ok(type_metadata) => Some(type_metadata),
+                        Err(typing_error) => {
+                            class_like_metadata.issues.push(typing_error_issue(
+                                "Could not resolve the property type in the `@property` tag.",
+                                ScanningIssueKind::InvalidPropertyTag,
+                                &typing_error,
+                            ));
 
-                if is_read {
-                    existing_property.read_visibility = Visibility::Public;
-                    existing_property.flags.set(MetadataFlags::WRITEONLY, false);
-                    if existing_is_write_only {
-                        // The type slot holds the write-only tag's type; the read type takes the
-                        // slot (it is what property accesses produce) and the write type moves
-                        // into the dedicated write slot.
-                        if existing_property.write_type_metadata.is_none() {
-                            existing_property.write_type_metadata = existing_property.type_metadata.take();
+                            None
                         }
+                    }
+                } else {
+                    None
+                };
 
-                        existing_property.type_metadata = type_metadata.clone();
-                    } else if existing_property.type_metadata.is_none() {
-                        existing_property.type_metadata = type_metadata.clone();
+                let index = match resolved.iter().position(|(name, ..)| *name == property_name) {
+                    Some(index) => index,
+                    None => {
+                        resolved.push((property_name, None, None, false));
+                        resolved.len() - 1
+                    }
+                };
+                let entry = &mut resolved[index];
+                match kind {
+                    0 => *entry = (property_name, Some(type_metadata.clone()), Some(type_metadata), true),
+                    1 => {
+                        entry.1 = Some(type_metadata);
+                        entry.3 = false;
+                    }
+                    _ => {
+                        entry.2 = Some(type_metadata);
+                        entry.3 = false;
                     }
                 }
-
-                if is_write {
-                    existing_property.write_visibility = Visibility::Public;
-                    existing_property.flags.set(MetadataFlags::READONLY, false);
-                    if existing_is_read_only {
-                        if existing_property.write_type_metadata.is_none() {
-                            existing_property.write_type_metadata = type_metadata;
-                        }
-                    } else if existing_property.type_metadata.is_none() {
-                        existing_property.type_metadata = type_metadata;
-                    }
-                }
-
-                continue;
             }
+        }
 
+        for (property_name, readable, writable, same) in resolved {
             let mut new_property = PropertyMetadata::new(VariableIdentifier(property_name), MetadataFlags::empty());
-            if is_read {
-                new_property.read_visibility = Visibility::Public;
-            }
-
-            if is_write {
-                new_property.write_visibility = Visibility::Public;
-            }
-
-            if is_read && !is_write {
-                new_property.flags.set(MetadataFlags::READONLY, true);
-            } else if !is_read && is_write {
-                new_property.flags.set(MetadataFlags::WRITEONLY, true);
-            }
-
-            if let Some(type_metadata) = type_metadata {
-                new_property.type_metadata.replace(type_metadata);
+            new_property.read_visibility = Visibility::Public;
+            new_property.write_visibility = Visibility::Public;
+            match (readable, writable) {
+                (Some(readable), Some(writable)) => {
+                    new_property.type_metadata = readable;
+                    if !same {
+                        new_property.write_type_metadata = writable;
+                    }
+                }
+                (Some(readable), None) => {
+                    new_property.flags.set(MetadataFlags::READONLY, true);
+                    new_property.type_metadata = readable;
+                }
+                (None, Some(writable)) => {
+                    // the type slot holds a write-only tag's type
+                    new_property.flags.set(MetadataFlags::WRITEONLY, true);
+                    new_property.type_metadata = writable;
+                }
+                (None, None) => continue,
             }
 
             class_like_metadata.magic_properties.insert(property_name, new_property);

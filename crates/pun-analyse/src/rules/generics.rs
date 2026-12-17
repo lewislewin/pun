@@ -1462,7 +1462,12 @@ pub(super) fn trait_use(c: &mut Checker, u: &TraitUse) {
     let mut types = Vec::new();
     if let Some(entry) = doc {
         let parsed = &entry.doc;
-        let scope = declared::scope_at(c, u.span(), Some(k));
+        // the tag is read in the trait that writes it, whose own `@template`s it may name
+        let owner = c
+            .in_trait()
+            .and_then(|t| c.codebase.get_class_like(t.as_bytes()))
+            .unwrap_or(k);
+        let scope = declared::scope_at(c, u.span(), Some(owner));
         types = declared::with_classes(c, || ancestor_types(&parsed.uses, &scope));
     }
     let mut upper = description.clone();

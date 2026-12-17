@@ -1,0 +1,18 @@
+{
+ "phpstan": "2.3.1",
+ "level": 10,
+ "errors": [
+  {
+   "file": "nested.php",
+   "line": 46,
+   "identifier": "assign.propertyType",
+   "message": "Property TraitPropertyTemplatesNested\\Basket::$rows (array{TraitPropertyTemplatesNested\\Apple|null, TraitPropertyTemplatesNested\\Apple}|null) does not accept array{null, TraitPropertyTemplatesNested\\Pear}."
+  },
+  {
+   "file": "nested.php",
+   "line": 57,
+   "identifier": "assign.propertyType",
+   "message": "Property TraitPropertyTemplatesNested\\Crate::$rows (array{TraitPropertyTemplatesNested\\Pear|null, TraitPropertyTemplatesNested\\Pear}|null) does not accept array{null, TraitPropertyTemplatesNested\\Apple}."
+  }
+ ]
+}

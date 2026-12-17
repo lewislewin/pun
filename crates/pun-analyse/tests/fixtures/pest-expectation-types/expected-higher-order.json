@@ -1,0 +1,49 @@
+{
+  "errors": [
+    {
+      "line": 27,
+      "message": "Dumped type: Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<PestHigherOrder\\Items>, PestHigherOrder\\Item|null>",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 28,
+      "message": "Dumped type: Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<PestHigherOrder\\Items>, PestHigherOrder\\Items>",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 29,
+      "message": "Call to an undefined method Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<PestHigherOrder\\Items>, PestHigherOrder\\Item|null>::key().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 29,
+      "message": "Dumped type: Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<PestHigherOrder\\Items>, int>",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 30,
+      "message": "Call to an undefined method Pest\\Expectation<PestHigherOrder\\Item|null>::key().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 30,
+      "message": "Dumped type: Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<PestHigherOrder\\Item|null>, int>",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 31,
+      "message": "Dumped type: Pest\\Expectations\\HigherOrderExpectation<Pest\\Expectation<PestHigherOrder\\Item>, null>",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 32,
+      "message": "Dumped type: Pest\\Expectation<PestHigherOrder\\Item|null>",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 33,
+      "message": "Call to an undefined method Pest\\Expectation<PestHigherOrder\\Items>::missing().",
+      "identifier": "method.notFound"
+    }
+  ]
+}

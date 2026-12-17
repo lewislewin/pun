@@ -665,6 +665,18 @@ pub(super) fn terminates(s: &Statement) -> bool {
 pub(super) fn statements_terminate<'a>(mut s: impl Iterator<Item = &'a Statement<'a>>) -> bool {
     s.any(terminates)
 }
+/// A `switch` being walked. PHPStan walks each case from the scope before the switch (merged with the end of the case
+/// before it, when that one falls through, which leaves nothing it added certain), and the scope after the switch
+/// merges the scopes its `break`s and its last case leave it with, and the scope before it when it has no `default`.
+pub(super) struct SwitchScope {
+    /// Where in `marks` the guards before the first case end.
+    mark: Option<usize>,
+    /// The expression guards of each way out of the switch.
+    exits: Vec<Vec<Guard>>,
+    remaining: usize,
+    default: bool,
+}
+
 pub(super) struct Saved {
     guards: Vec<Guard>,
     marks: Vec<usize>,
@@ -1126,6 +1138,62 @@ impl<'arena> Checker<'_, 'arena> {
             .collect()
     }
 
+    pub(super) fn enter_switch(&mut self, body: &SwitchBody) {
+        self.switch_scopes.push(SwitchScope {
+            mark: None,
+            exits: Vec::new(),
+            remaining: body.cases().len(),
+            default: body.has_default_case(),
+        });
+    }
+
+    pub(super) fn enter_switch_case(&mut self) {
+        let Some(switch) = self.switch_scopes.last_mut() else {
+            return;
+        };
+        match switch.mark {
+            Some(i) => self.guards.truncate(self.marks[i]),
+            None => {
+                self.marks.push(self.guards.len());
+                switch.mark = Some(self.marks.len() - 1);
+            }
+        }
+    }
+
+    pub(super) fn leave_switch_case(&mut self, statements: &[Statement]) {
+        let Some(switch) = self.switch_scopes.last_mut() else {
+            return;
+        };
+        switch.remaining = switch.remaining.saturating_sub(1);
+        let last = switch.remaining == 0;
+        let exits = match statements.last() {
+            Some(Statement::Break(_)) => true,
+            _ => last && !statements.iter().any(terminates),
+        };
+        if exits {
+            let guards = self.expression_guards();
+            if let Some(switch) = self.switch_scopes.last_mut() {
+                switch.exits.push(guards);
+            }
+        }
+    }
+
+    pub(super) fn leave_switch(&mut self) {
+        let Some(switch) = self.switch_scopes.pop() else {
+            return;
+        };
+        let Some(i) = switch.mark else {
+            return;
+        };
+        self.guards.truncate(self.marks[i]);
+        self.marks.truncate(i);
+        let mut exits = switch.exits;
+        if !switch.default {
+            exits.push(self.expression_guards());
+        }
+        self.join_expression_guards(&exits);
+    }
+
     pub(super) fn join_expression_guards(&mut self, paths: &[Vec<Guard>]) {
         if paths.len() > 1 {
             self.assign.expressions.clear();
@@ -1190,7 +1258,11 @@ impl<'arena> Checker<'_, 'arena> {
         }) else {
             return;
         };
-        let contains_key = |expr: &str| key_contains(expr, &key);
+        self.invalidate_key(&key);
+    }
+
+    fn invalidate_key(&mut self, key: &str) {
+        let contains_key = |expr: &str| key_contains(expr, key);
         let contains = |guard: &Guard| match guard {
             Guard::Expr(expr)
             | Guard::MethodExists(expr)
@@ -1210,6 +1282,25 @@ impl<'arena> Checker<'_, 'arena> {
             ArrayElement::Value(v) => self.invalidate_expression(v.value),
             _ => {}
         }
+    }
+
+    /// A closure or arrow function's scope: what it narrows or assigns stays in it, and its parameters are new
+    /// variables, so nothing known about an outer variable of the same name holds for them.
+    pub(super) fn enter_anonymous_function(&mut self, parameters: &FunctionLikeParameterList) {
+        self.saved.push(Saved {
+            guards: self.guards.clone(),
+            marks: self.marks.clone(),
+            vars: HashMap::new(),
+        });
+        for parameter in &parameters.parameters {
+            self.invalidate_key(&String::from_utf8_lossy(parameter.variable.name));
+        }
+    }
+
+    pub(super) fn leave_anonymous_function(&mut self) {
+        let s = self.saved.pop().expect("entered");
+        self.guards = s.guards;
+        self.marks = s.marks;
     }
 
     pub(super) fn enter_function(&mut self, mut guards: Vec<Guard>) {
