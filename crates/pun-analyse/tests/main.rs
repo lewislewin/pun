@@ -205,6 +205,7 @@ mod nullsafe_empty;
 mod nullsafe_nullable_chains;
 mod nullsafe_offset_chains;
 mod nullsafe_scopes;
+mod object_crates;
 mod object_intersections;
 mod object_property_guards;
 mod object_shape_generic_order;

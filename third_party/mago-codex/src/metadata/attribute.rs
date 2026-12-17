@@ -24,6 +24,14 @@ pub struct AttributeMetadata {
     pub arguments: Vec<AttributeArgumentMetadata>,
 }
 
+impl AttributeMetadata {
+    /// Pun: an attribute with no arguments, for a class an extension treats as declaring it.
+    #[must_use]
+    pub fn new(name: Word, span: Span) -> Self {
+        Self { name, span, arguments: Vec::new() }
+    }
+}
+
 impl HasSpan for AttributeMetadata {
     fn span(&self) -> Span {
         self.span

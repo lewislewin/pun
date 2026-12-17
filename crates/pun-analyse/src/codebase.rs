@@ -1184,6 +1184,27 @@ pub(crate) fn build(
     for extension in project.extensions() {
         extension.prepare_codebase(project, &mut metadata);
     }
+    // UniversalObjectCratesClassReflectionExtension: a `universalObjectCratesClasses` class, and every class that
+    // extends it, has every property, read as mixed. Population derives the dynamic-properties flag from the class's
+    // attributes, so the class gets an `#[AllowDynamicProperties]` of its own
+    for name in &project.universal_object_crates {
+        if let Some(k) =
+            (metadata.class_likes).get_mut(&mago_word::ascii_lowercase_word(name.as_bytes()))
+        {
+            let attribute = mago_word::word("AllowDynamicProperties");
+            if !k
+                .attributes
+                .iter()
+                .any(|a| a.name.as_bytes().eq_ignore_ascii_case(attribute.as_bytes()))
+            {
+                k.attributes
+                    .push(mago_codex::metadata::attribute::AttributeMetadata::new(
+                        attribute, k.span,
+                    ));
+            }
+            k.flags |= mago_codex::metadata::flags::MetadataFlags::ALLOWS_DYNAMIC_PROPERTIES;
+        }
+    }
     populate_codebase_parallel(
         &mut metadata,
         &mut references,
