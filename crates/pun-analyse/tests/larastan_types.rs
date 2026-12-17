@@ -194,6 +194,9 @@
 //! a static call to a Model method binds the called model, an instance call keeps the tag, and a tagged scope is
 //! forwarded to the called model's builder) has its assertions from PHPStan 2.3.5 with Larastan 3.14.0 at level 8 in
 //! a Laravel 13 app.
+//! Type/PunUnknownEagerRelationsTest.json (a closure eager-loading a relation Larastan can't find, which RelationOfType
+//! types `Relation<*, *, *>`) has its assertions and errors from PHPStan 2.3.5 with Larastan 3.14.0 at level 8 in a
+//! Laravel 13 app.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

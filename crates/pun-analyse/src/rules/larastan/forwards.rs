@@ -1860,12 +1860,16 @@ pub(crate) fn late_builder(
             let relation = resolve_relations(codebase, model, key)
                 .0
                 .unwrap_or_else(|| {
+                    // Larastan's RelationOfType falls back to `Relation<*, *, *>`: mixed arguments, each bivariant
                     let mixed = mago_codex::ttype::get_mixed();
                     TUnion::from_atomic(TAtomic::Object(TObject::Named(
                         TNamedObject::new_with_type_parameters(
                             mago_word::word("Illuminate\\Database\\Eloquent\\Relations\\Relation"),
                             Some(vec![mixed.clone(), mixed.clone(), mixed]),
-                        ),
+                        )
+                        .with_variances(Some(
+                            vec![mago_codex::ttype::template::variance::Variance::Bivariant; 3],
+                        )),
                     )))
                 });
             let mut relation =

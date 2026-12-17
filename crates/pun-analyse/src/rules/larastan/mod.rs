@@ -782,10 +782,10 @@ fn late_of(
         return Type::Object(name.into(), args.to_vec(), false);
     }
     resolve_late(codebase, name, args).unwrap_or_else(|| match name {
-        // RelationOfType::getResult(): no relation found (a collection of `mixed`) is `Relation<mixed, mixed, mixed>`
+        // RelationOfType::getResult(): no relation found is `Relation<*, *, *>`, mixed arguments each bivariant
         "relation-of" => Type::Object(
             "Illuminate\\Database\\Eloquent\\Relations\\Relation".into(),
-            vec![pun_phpstan::types::mixed(); 3],
+            vec![Type::Wildcard; 3],
             false,
         ),
         _ => Type::Never(NeverKind::Implicit),
@@ -845,9 +845,17 @@ pub(crate) fn resolve_late(
         union(
             (t.types.iter())
                 .map(|a| match a {
+                    // a bivariant argument (RelationOfType's `Relation<*, *, *>`) stays a wildcard
                     TAtomic::Object(TObject::Named(n)) => Type::Object(
                         crate::text(n.name.as_bytes()),
-                        n.type_parameters.iter().flatten().map(from).collect(),
+                        (n.type_parameters.iter().flatten().enumerate())
+                            .map(|(i, p)| match n.get_variance(i) {
+                                Some(
+                                    mago_codex::ttype::template::variance::Variance::Bivariant,
+                                ) => Type::Wildcard,
+                                _ => from(p),
+                            })
+                            .collect(),
                         false,
                     ),
                     _ => pun_phpstan::types::mixed(),

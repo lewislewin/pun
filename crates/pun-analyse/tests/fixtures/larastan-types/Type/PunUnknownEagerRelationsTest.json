@@ -1,0 +1,33 @@
+{
+    "test": "Type/PunUnknownEagerRelationsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-unknown-eager-relations.php",
+            "declares": [
+                "pununknowneagerrelations\\test"
+            ],
+            "asserts": [
+                15,
+                18,
+                26
+            ],
+            "errors": [
+                {
+                    "line": 12,
+                    "identifier": "missingType.generics",
+                    "message": "Method PunUnknownEagerRelations\\Test::raw() has parameter $builder with generic class Illuminate\\Database\\Eloquent\\Builder but does not specify its types: TModel",
+                    "tip": null
+                },
+                {
+                    "line": 25,
+                    "identifier": "larastan.relationExistence",
+                    "message": "Relation 'missing' is not found in App\\User model.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}
