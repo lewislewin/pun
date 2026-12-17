@@ -258,6 +258,16 @@ impl MethodReturnTypeProvider for ModelForwards {
         {
             return Some(ty);
         }
+        // ModelForwardsCallsExtension answers before a model's `@method` tags: a tagged method that Model doesn't
+        // declare and the model's builder answers (a scope, `where()`) is the builder of the called model
+        if let Some(receiver) = model_receiver(invocation)
+            && pseudo_method(codebase, receiver, method).is_some()
+            && !codebase.method_exists(MODEL, method)
+            && codebase.is_instance_of(receiver, MODEL)
+            && let Some(ty) = model_forward(context, &self.1, receiver, method, invocation)
+        {
+            return Some(ty);
+        }
         if codebase.method_exists(class, method)
             && !hidden_scope(context, class, method)
             && let Some(ty) = self
@@ -381,7 +391,12 @@ impl ModelForwards {
         };
         let static_class = self.static_class(invocation, method);
         if static_class.is_none() {
-            if !new_query || !codebase.is_instance_of(class, MODEL) {
+            // An instance call reads a `@method` tag the model inherits as written
+            if !new_query
+                || !codebase.is_instance_of(class, MODEL)
+                || model_receiver(invocation)
+                    .is_some_and(|receiver| pseudo_method(codebase, receiver, method).is_some())
+            {
                 return None;
             }
             let types: Vec<TAtomic> = models()
@@ -405,6 +420,18 @@ impl ModelForwards {
         {
             return None;
         }
+        // A `@method` tag the called model inherits is the method PHPStan reflects, and its return type decides
+        let tagged = model_receiver(invocation)
+            .and_then(|receiver| pseudo_method(codebase, receiver, method))
+            .and_then(|m| m.return_type_metadata.as_ref())
+            .map(|t| &t.type_union);
+        if let Some(tagged) = tagged
+            && !tagged.types.iter().all(|t| {
+                matches!(t, TAtomic::Object(TObject::Named(n)) if codebase.is_instance_of(n.name.as_bytes(), BUILDER))
+            })
+        {
+            return None;
+        }
         let returned = &codebase
             .get_declaring_method(MODEL, method)?
             .return_type_metadata
@@ -421,7 +448,8 @@ impl ModelForwards {
             .and_then(|m| m.return_type_metadata.as_ref())
             .is_some_and(|t| t.type_union.is_never());
         if never
-            || !references(returned, BUILDER)
+            || tagged.is_none()
+                && !references(returned, BUILDER)
                 && !(relative && references(returned, mago_codex::ttype::expander::BUILDER_OF))
         {
             return None;
@@ -501,6 +529,37 @@ fn references(ty: &TUnion, class: &[u8]) -> bool {
         }
         _ => false,
     })
+}
+
+/// The class a model call is made on: the object or the named class, not the class declaring the method.
+fn model_receiver<'a>(invocation: &'a InvocationInfo<'_, '_, '_>) -> Option<&'a [u8]> {
+    let target = invocation.inner().target.get_method_context()?;
+    Some(target.class_like_metadata.name.as_bytes())
+}
+
+/// The `@method` tag a class has or inherits for a method, when PHPStan reflects it: a tag stands over a method an
+/// ancestor declares, not over one the class or its traits declare (SoftDeletes' `restore()`).
+fn pseudo_method<'a>(
+    codebase: &'a CodebaseMetadata,
+    class: &[u8],
+    method: &[u8],
+) -> Option<&'a mago_codex::metadata::function_like::FunctionLikeMetadata> {
+    let lower = mago_word::word(method.to_ascii_lowercase());
+    let receiver = codebase.get_class_like(class)?;
+    let declares = |owner: mago_word::Word| {
+        (codebase.function_likes.get(&(owner, lower))).is_some_and(|m| !m.flags.is_magic_method())
+    };
+    if std::iter::once(&receiver.name)
+        .chain(receiver.used_traits.iter())
+        .any(|owner| declares(*owner))
+    {
+        return None;
+    }
+    let declaring = codebase.get_declaring_method_class(class, method)?;
+    let k = codebase.get_class_like(declaring.as_bytes())?;
+    (k.pseudo_methods.contains(&lower) || k.static_pseudo_methods.contains(&lower))
+        .then(|| codebase.get_declaring_method(class, method))
+        .flatten()
 }
 
 fn hidden_scope(context: &ProviderContext<'_, '_, '_>, class: &[u8], method: &[u8]) -> bool {
