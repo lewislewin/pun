@@ -1258,13 +1258,12 @@ impl ExpressionHook for ModelAttributes {
         if !nullsafe && let Some(id) = fetch_id(expr) {
             let id = Word::new(id.as_bytes());
             match context.block_context().locals.get(&id) {
-                // A typed accessor's tag is compared by its types: the analyzer gives `$this->` fetches of a tag flags
-                // of their own. An untyped accessor's `mixed` would leave the analyzer reading the tag again.
+                // An accessor's tag is compared by the type it names: the analyzer gives `$this->` fetches of a tag
+                // flags of their own
                 Some(remembered)
                     if !remembered.is_mixed()
                         && !replaced_tags.iter().any(|t| {
-                            t == remembered.as_ref()
-                                || (!ty.is_mixed() && t.types == remembered.types)
+                            t == remembered.as_ref() || t.get_id() == remembered.get_id()
                         }) =>
                 {
                     return Ok(());

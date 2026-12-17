@@ -33,3 +33,19 @@ function outside(Wallet $wallet): void
     \PHPStan\dumpType($wallet->balance);
     \PHPStan\dumpType($wallet->history);
 }
+
+/**
+ * @property \Illuminate\Support\Collection<int, Money>|Money[]|null $entries
+ */
+class Ledger extends Model
+{
+    public function getEntriesAttribute($value)
+    {
+        return $value;
+    }
+
+    public function inside(): void
+    {
+        \PHPStan\dumpType($this->entries);
+    }
+}
