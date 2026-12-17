@@ -1401,15 +1401,20 @@ impl Checker<'_, '_> {
     }
 
     /// Whether `class`, a parent of it, or the trait itself is where `name`'s members land.
-    fn uses_trait(&self, class: &mago_codex::metadata::class_like::ClassLikeMetadata, name: &[u8]) -> bool {
-        let lower = mago_word::word(&name.to_ascii_lowercase());
+    fn uses_trait(
+        &self,
+        class: &mago_codex::metadata::class_like::ClassLikeMetadata,
+        name: &[u8],
+    ) -> bool {
         let uses = |k: &mago_codex::metadata::class_like::ClassLikeMetadata| {
             k.name.as_bytes().eq_ignore_ascii_case(name)
-                || k.used_traits.iter().any(|t| t.as_bytes().eq_ignore_ascii_case(lower.as_bytes()))
+                || k.used_traits
+                    .iter()
+                    .any(|t| t.as_bytes().eq_ignore_ascii_case(name))
         };
         uses(class)
             || (class.all_parent_classes.iter())
-                .any(|p| self.codebase.get_class_like(p.as_bytes()).is_some_and(|p| uses(p)))
+                .any(|p| self.codebase.get_class_like(p.as_bytes()).is_some_and(uses))
     }
 
     fn object(&self, o: &TObject) -> Type {

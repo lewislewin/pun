@@ -790,7 +790,13 @@ fn check_single_method<'arena>(
             &method.declaring.declaring_name(),
             visibility,
         )
-        && !pest_reachable(c, object, &t, visibility.is_protected(), &method.declaring.declaring_name())
+        && !pest_reachable(
+            c,
+            object,
+            &t,
+            visibility.is_protected(),
+            &method.declaring.declaring_name(),
+        )
     {
         let v = super::super::restricted(visibility);
         let identifier = if visibility.is_private() {
@@ -1129,7 +1135,13 @@ fn callable_receiver(
 /// pest-plugin-phpstan's `TestCaseMemberVisibilityIgnoreExtension`: a test runs on a subclass of its test case,
 /// so a protected method called on a bare `test()` or on `$this` that is a PHPUnit test case is reachable, and so is
 /// a private one that a trait its `uses()` binds declares, since Pest copies those traits onto the class.
-fn pest_reachable(c: &Checker, object: &Expression, t: &Type, protected: bool, declaring: &str) -> bool {
+fn pest_reachable(
+    c: &Checker,
+    object: &Expression,
+    t: &Type,
+    protected: bool,
+    declaring: &str,
+) -> bool {
     let receiver = match object {
         Expression::Call(Call::Function(call)) => {
             call.argument_list.arguments.is_empty()
@@ -1141,8 +1153,15 @@ fn pest_reachable(c: &Checker, object: &Expression, t: &Type, protected: bool, d
     };
     c.pest
         && receiver
-        && (protected || c.pest_traits.iter().any(|t| t.eq_ignore_ascii_case(declaring)))
+        && (protected
+            || c.pest_traits
+                .iter()
+                .any(|t| t.eq_ignore_ascii_case(declaring)))
         && declared::with_classes(c, || {
-            is_super_type_of(&Type::Object("PHPUnit\\Framework\\TestCase".into(), vec![], false), t).yes()
+            is_super_type_of(
+                &Type::Object("PHPUnit\\Framework\\TestCase".into(), vec![], false),
+                t,
+            )
+            .yes()
         })
 }

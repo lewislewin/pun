@@ -205,7 +205,11 @@ impl PestTestCaseTraits {
             return Some(t.original_name.to_string());
         }
         (depth < 8)
-            .then(|| t.used_traits.iter().find_map(|u| Self::declaring(c, u.as_bytes(), method, depth + 1)))
+            .then(|| {
+                t.used_traits
+                    .iter()
+                    .find_map(|u| Self::declaring(c, u.as_bytes(), method, depth + 1))
+            })
             .flatten()
     }
 
@@ -228,8 +232,14 @@ impl ClassReflectionExtension for PestTestCaseTraits {
         if phase != MethodPhase::Last || !Self::test_case(c, class) {
             return None;
         }
-        let owner = c.pest_traits.iter().find_map(|t| Self::declaring(c, t.as_bytes(), name, 0))?;
-        Some(MethodAnswer::Forward(Type::Object(owner, vec![], false), Reflected::Declared))
+        let owner = c
+            .pest_traits
+            .iter()
+            .find_map(|t| Self::declaring(c, t.as_bytes(), name, 0))?;
+        Some(MethodAnswer::Forward(
+            Type::Object(owner, vec![], false),
+            Reflected::Declared,
+        ))
     }
 
     fn has_property(&self, c: &Checker, class: &ClassLikeMetadata, property: &[u8]) -> bool {
@@ -237,10 +247,16 @@ impl ClassReflectionExtension for PestTestCaseTraits {
         fn has(c: &Checker, name: &[u8], dollar: &[u8], depth: u8) -> bool {
             c.codebase.get_class_like(name).is_some_and(|t| {
                 t.properties.contains_key(&mago_word::word(dollar))
-                    || (depth < 8 && t.used_traits.iter().any(|u| has(c, u.as_bytes(), dollar, depth + 1)))
+                    || (depth < 8
+                        && t.used_traits
+                            .iter()
+                            .any(|u| has(c, u.as_bytes(), dollar, depth + 1)))
             })
         }
-        Self::test_case(c, class) && c.pest_traits.iter().any(|t| has(c, t.as_bytes(), &dollar, 0))
+        Self::test_case(c, class)
+            && c.pest_traits
+                .iter()
+                .any(|t| has(c, t.as_bytes(), &dollar, 0))
     }
 
     fn calls_inaccessible_method(&self, _c: &Checker, _receiver: &Type, _method: &str) -> bool {
