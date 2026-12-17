@@ -2,7 +2,8 @@
 //! (`tests/Mockery`, in `src/` and `src/data/`) and Probe.php, which dumps the type of each form the extension
 //! types. Its expected-phpstan.json is PHPStan 2.3.5's output at level 9 with phpstan-mockery's extension.neon
 //! included, and expected-phpstan-without.json the same run without it. Pun reads Mockery through the trimmed
-//! `vendor/mockery`, and PHPUnit's TestCase through phpunit.php. The lines that still differ are in
+//! `vendor/mockery`, PHPUnit's TestCase through phpunit.php, and, with the extension, phpstan-mockery's own `Allows`
+//! and `Expects` (autoloaded/, which a project's vendor holds) after Pun's copy. The lines that still differ are in
 //! tests/fixtures/mockery/gaps.txt, and the list must be exact.
 
 use std::collections::BTreeSet;
@@ -44,7 +45,14 @@ fn analyse(extension: bool) -> Found {
         );
         parameters.set(Key::from("mockery"), Parameter::Array(mockery));
     }
-    let project = Project::from_config(&root, &parameters);
+    let mut project = Project::from_config(&root, &parameters);
+    if extension {
+        // A project's vendor has phpstan-mockery's own (empty) `Allows` and `Expects`, which PHPStan autoloads: read
+        // after Pun's copy, as an autoloaded class is, the stub methods still belong to them
+        for file in ["Allows.php", "Expects.php"] {
+            project.scanned.push(root.join("autoloaded").join(file));
+        }
+    }
     let prefix = format!("{}/", root.display());
     let mut got: Found = run(&project)
         .unwrap()

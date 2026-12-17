@@ -152,12 +152,21 @@ fn stub_methods(project: &Project, codebase: &mut CodebaseMetadata) {
         let method = (codebase.function_likes.remove(&(class, template))).expect("bundled");
         let k = codebase.class_likes.get_mut(&class).expect("bundled");
         k.methods.remove(&template);
+        k.declaring_method_ids.remove(&template);
+        k.inheritable_method_ids.remove(&template);
         for name in &names {
             let lower = word(name);
             let mut copy = (*method).clone();
             copy.name = lower;
             copy.original_name = lower;
+            // The interface may be phpstan-mockery's own file in the project's vendor rather than Pun's copy: a
+            // method is the class's own when it sits in the class
+            copy.span = k.span;
             k.methods.insert(lower);
+            // Population keeps a class's own methods through these, as for a scanned method
+            let id = mago_codex::identifier::method::MethodIdentifier::new(class, lower);
+            k.add_declaring_method_id(lower, id);
+            k.inheritable_method_ids.insert(lower, id);
             codebase
                 .function_likes
                 .insert((class, lower), Box::new(copy));
