@@ -37,6 +37,18 @@ fn uses_traits() {
     assert_matches_oracle("pest-test-case", "traits.php", "expected-traits.json");
 }
 
+// TestCallMethodsClassReflectionExtension: a method `TestCall` doesn't declare is a public method of
+// `HigherOrderCallables` (`arch()->expect()`), and one no mixin class has is still undefined. Expected output from
+// PHPStan 2.3.5 with pest-plugin-phpstan 5.3.1 at level 6, on test-calls.php against the real Pest classes.
+#[test]
+fn test_call_methods() {
+    assert_matches_oracle(
+        "pest-test-case",
+        "test-calls.php",
+        "expected-test-calls.json",
+    );
+}
+
 fn assert_matches_oracle(fixture: &str, file: &str, expected: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")

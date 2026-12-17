@@ -84,7 +84,75 @@ impl<'a> Checker<'a, '_> {
                 (!self.pest_traits.is_empty())
                     .then_some(&PestTestCaseTraits as &dyn ClassReflectionExtension),
             )
+            .chain(
+                self.pest
+                    .then_some(&PestTestCallMethods as &dyn ClassReflectionExtension),
+            )
             .chain([&SoapClientMethods as &dyn ClassReflectionExtension])
+    }
+}
+
+/// pest-plugin-phpstan's `TestCallMethodsClassReflectionExtension`: a method `TestCall` doesn't declare is the
+/// public native method of the first of `Testable`, `HigherOrderCallables` and the bound classes that has one
+/// (`arch()->expect()`). Pun knows the bound classes of the file being checked, through its `uses()` traits.
+struct PestTestCallMethods;
+
+impl ClassReflectionExtension for PestTestCallMethods {
+    fn method(
+        &self,
+        c: &Checker,
+        phase: MethodPhase,
+        _receiver: &Type,
+        class: &ClassLikeMetadata,
+        name: &[u8],
+    ) -> Option<MethodAnswer> {
+        const TEST_CALL: &[u8] = b"Pest\\PendingCalls\\TestCall";
+        if phase != MethodPhase::BeforeMixins
+            || !(class.name.as_bytes().eq_ignore_ascii_case(TEST_CALL)
+                || c.codebase.is_instance_of(class.name.as_bytes(), TEST_CALL))
+        {
+            return None;
+        }
+        let lower = mago_word::word(name.to_ascii_lowercase());
+        let mixins = [
+            "Pest\\Concerns\\Testable",
+            "Pest\\Support\\HigherOrderCallables",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .chain(c.pest_traits.iter().cloned());
+        let owner = mixins.into_iter().find_map(|mixin| {
+            let k = c.codebase.get_class_like(mixin.as_bytes())?;
+            let m = (k.methods.contains(&lower))
+                .then(|| c.codebase.get_method(k.name.as_bytes(), name))
+                .flatten()?;
+            let public = m
+                .method_metadata
+                .as_ref()
+                .is_some_and(|mm| mm.visibility.is_public());
+            (public && !m.flags.is_magic_method()).then(|| k.original_name.to_string())
+        })?;
+        Some(MethodAnswer::Forward(
+            Type::Object(owner, vec![], false),
+            Reflected::Declared,
+        ))
+    }
+
+    fn has_property(&self, _c: &Checker, _class: &ClassLikeMetadata, _property: &[u8]) -> bool {
+        false
+    }
+
+    fn calls_inaccessible_method(&self, _c: &Checker, _receiver: &Type, _method: &str) -> bool {
+        false
+    }
+
+    fn static_forward(
+        &self,
+        _c: &Checker,
+        _class: &ClassLikeMetadata,
+        _declaring: &str,
+    ) -> Option<Type> {
+        None
     }
 }
 

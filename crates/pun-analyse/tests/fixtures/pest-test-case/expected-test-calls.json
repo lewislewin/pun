@@ -1,0 +1,8 @@
+{
+    "errors": [
+        {"line": 5, "message": "Dumped type: Pest\\Expectation<int>"},
+        {"line": 6, "message": "Dumped type: Pest\\Expectation<(callable(): mixed)|string>"},
+        {"line": 7, "message": "Dumped type: Pest\\PendingCalls\\TestCall"},
+        {"line": 8, "message": "Call to an undefined method Pest\\PendingCalls\\TestCall::nothing()."}
+    ]
+}

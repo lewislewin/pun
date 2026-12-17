@@ -8,9 +8,23 @@ namespace PHPUnit\Framework {
 
 namespace Pest\PendingCalls {
     use Closure;
+    use Pest\Concerns\Testable;
+    use Pest\Support\HigherOrderCallables;
+    use PHPUnit\Framework\TestCase;
 
+    /**
+     * @mixin HigherOrderCallables|TestCase|Testable
+     */
     final class TestCall
     {
+        /**
+         * @param  array<int, mixed>  $arguments
+         */
+        public function __call(string $name, array $arguments): self
+        {
+            return $this;
+        }
+
         /**
          * @param  Closure|iterable<array-key, mixed>|string  $data
          */
@@ -31,7 +45,54 @@ namespace Pest\PendingCalls {
 }
 
 namespace Pest\Support {
+    use Closure;
+    use Pest\Expectation;
+
     final class HigherOrderTapProxy {}
+
+    final readonly class HigherOrderCallables
+    {
+        public function __construct(private object $target) {}
+
+        /**
+         * @template TValue
+         *
+         * @param  (Closure():TValue)|TValue  $value
+         * @return Expectation<TValue>
+         */
+        public function expect(mixed $value): Expectation
+        {
+            return new Expectation($value);
+        }
+
+        /**
+         * @template TValue
+         *
+         * @param  callable|TValue  $value
+         * @return Expectation<(callable(): mixed)|TValue>
+         */
+        public function and(mixed $value): Expectation
+        {
+            return new Expectation($value);
+        }
+    }
+}
+
+namespace Pest\Concerns {
+    trait Testable {}
+}
+
+namespace Pest {
+    /**
+     * @template TValue
+     */
+    final class Expectation
+    {
+        /**
+         * @param  TValue  $value
+         */
+        public function __construct(public mixed $value) {}
+    }
 }
 
 namespace {
