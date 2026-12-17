@@ -238,6 +238,23 @@ impl Checker<'_, '_> {
         let Some(infer::Origin::Parameter(key, _, true)) = origin else {
             return false;
         };
+        // MutatingScope::enterAnonymousFunctionWithoutReflection(): a callable parameter type the native class hint
+        // doesn't contain leaves the hint as written, whose omitted template arguments are its bounds
+        let written_hint = self.types.get(&at).is_some_and(|t| {
+            !t.types.is_empty()
+                && t.types.iter().all(|a| match a {
+                    TAtomic::Object(mago_codex::ttype::atomic::object::TObject::Named(n)) => {
+                        !n.is_exact
+                            && n.type_parameters.as_ref().is_some_and(|p| {
+                                !p.is_empty() && p.iter().all(TUnion::from_template_fallback)
+                            })
+                    }
+                    _ => false,
+                })
+        });
+        if written_hint {
+            return false;
+        }
         self.codebase.function_likes.get(key).is_some_and(|f| {
             matches!(
                 f.kind,

@@ -1,0 +1,38 @@
+{
+    "test": "Type/PunWrittenRelationHintsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-written-relation-hints.php",
+            "declares": [
+                "punwrittenrelationhints\\load"
+            ],
+            "asserts": [
+                12,
+                14
+            ],
+            "errors": [
+                {
+                    "line": 9,
+                    "identifier": "missingType.generics",
+                    "message": "Function PunWrittenRelationHints\\load() has parameter $builder with generic class Illuminate\\Database\\Eloquent\\Builder but does not specify its types: TModel",
+                    "tip": null
+                },
+                {
+                    "line": 11,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $relations of method Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>::with() expects 'things'|array<'things'|int, array<mixed>|(Closure(Illuminate\\Database\\Eloquent\\Relations\\Relation<*, *, *>): mixed)|string>, array{things: Closure(Illuminate\\Database\\Eloquent\\Relations\\HasMany): void} given.",
+                    "tip": null
+                },
+                {
+                    "line": 14,
+                    "identifier": "argument.type",
+                    "message": "Parameter #1 $relations of method Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>::with() expects 'things'|array<'things'|int, array<mixed>|(Closure(Illuminate\\Database\\Eloquent\\Relations\\Relation<*, *, *>): mixed)|string>, array{things: Closure(Illuminate\\Database\\Eloquent\\Relations\\HasMany): mixed} given.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}
