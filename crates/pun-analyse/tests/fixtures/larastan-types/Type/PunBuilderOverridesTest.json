@@ -1,0 +1,41 @@
+{
+    "test": "Type/PunBuilderOverridesTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-builder-overrides.php",
+            "declares": [
+                "punbuilderoverrides\\listing",
+                "punbuilderoverrides\\searchbuilder",
+                "punbuilderoverrides\\test"
+            ],
+            "asserts": [
+                36,
+                37,
+                38
+            ],
+            "errors": [
+                {
+                    "line": 12,
+                    "identifier": "missingType.generics",
+                    "message": "Class PunBuilderOverrides\\SearchBuilder extends generic class Illuminate\\Database\\Eloquent\\Builder but does not specify its types: TModel",
+                    "tip": null
+                },
+                {
+                    "line": 18,
+                    "identifier": "method.childReturnType",
+                    "message": "Return type (Illuminate\\Database\\Eloquent\\Collection<int, static(PunBuilderOverrides\\SearchBuilder)>) of method PunBuilderOverrides\\SearchBuilder::get() should be compatible with return type (collection-of<int, Illuminate\\Database\\Eloquent\\Model>) of method Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>::get()",
+                    "tip": null
+                },
+                {
+                    "line": 18,
+                    "identifier": "generics.notSubtype",
+                    "message": "Type static(PunBuilderOverrides\\SearchBuilder) in generic type Illuminate\\Database\\Eloquent\\Collection<int, static(PunBuilderOverrides\\SearchBuilder)> in PHPDoc tag @return is not subtype of template type TModel of Illuminate\\Database\\Eloquent\\Model of class Illuminate\\Database\\Eloquent\\Collection.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

@@ -291,3 +291,5 @@ tests/Type/data/throw.php
 # a template bound to an `object{...}` shape infers a model from its migration columns only in the argument check: the
 # call's return type comes from Mago's comparator, which sees `@property` tags and declared properties but not columns
 tests/Type/data/pun-object-shapes.php:108
+# a child return type's message names the parent's `collection-of<int, Model>` stub type as written; Pun names it resolved
+tests/Type/data/pun-builder-overrides.php

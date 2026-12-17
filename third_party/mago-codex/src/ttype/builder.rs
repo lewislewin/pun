@@ -135,12 +135,16 @@ fn get_union_from_union_type(
     }
 
     // Larastan's GenericEloquentCollectionTypeNodeResolverExtension: a union of exactly two members, the class
-    // `Illuminate\Database\Eloquent\Collection` and `X[]` with a plain name X, is `Collection<int, X>`.
+    // `Illuminate\Database\Eloquent\Collection` and `X[]` with a plain name X, is `Collection<int, X>`. Pun: `static`,
+    // `self` and `parent` are plain names too (IdentifierTypeNode), so `Collection|static[]` is `Collection<int, static>`.
     if let Type::Union(UnionType { left, right, .. }) = ttype
         && let (Type::Slice(slice), collection) | (collection, Type::Slice(slice)) = (*left, *right)
         && let Type::Reference(ReferenceType { kind: ReferenceKind::Identifier(collection), parameters: None }) =
             collection
-        && let Type::Reference(ReferenceType { kind: ReferenceKind::Identifier(_), parameters: None }) = slice.inner
+        && let Type::Reference(ReferenceType {
+            kind: ReferenceKind::Identifier(_) | ReferenceKind::Static(_) | ReferenceKind::Self_(_) | ReferenceKind::Parent(_),
+            parameters: None,
+        }) = slice.inner
         && scope.resolve(NameKind::Default, collection.value).0.as_slice() == b"Illuminate\\Database\\Eloquent\\Collection"
     {
         let value = get_union_from_type(slice.inner, scope, type_context, classname)?;

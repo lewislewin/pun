@@ -939,7 +939,20 @@ fn own_collection(
         receiver_class.eq_ignore_ascii_case(parent)
             || codebase.is_instance_of(receiver_class, parent)
     };
-    if is(BUILDER) && codebase.method_exists(BUILDER, method) {
+    // isMethodSupported(): the declaring class's own template map needs a TModel, so an override in a builder
+    // subclass without one (`get()` on DesignMyNight's EloquentBuilder) keeps its declared return type
+    let declared_with_model = || {
+        codebase
+            .get_declaring_method_class(receiver_class, method)
+            .and_then(|declaring| codebase.get_class_like(declaring.as_bytes()))
+            .is_some_and(|k| {
+                k.name.as_bytes().eq_ignore_ascii_case(BUILDER)
+                    || k.template_types
+                        .iter()
+                        .any(|(t, _)| t.as_bytes() == b"TModel")
+            })
+    };
+    if is(BUILDER) && codebase.method_exists(BUILDER, method) && declared_with_model() {
         let model = template(BUILDER, "TModel");
         let models = models(model.clone());
         let ty = returned()?;
