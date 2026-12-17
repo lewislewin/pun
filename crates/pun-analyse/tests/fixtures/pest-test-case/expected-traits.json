@@ -1,0 +1,49 @@
+{
+  "errors": [
+    {
+      "line": 49,
+      "message": "Dumped type: PestTraits\\Base",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 50,
+      "message": "Dumped type: string",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 51,
+      "message": "Dumped type: static(PestTraits\\Helper)",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 52,
+      "message": "Call to method label() on an unknown class PestTraits\\Helper.",
+      "identifier": "class.notFound"
+    },
+    {
+      "line": 55,
+      "message": "Call to an undefined method PestTraits\\Base::nothing().",
+      "identifier": "method.notFound"
+    },
+    {
+      "line": 56,
+      "message": "Dumped type: int",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 57,
+      "message": "Call to method label() on an unknown class PestTraits\\Helper.",
+      "identifier": "class.notFound"
+    },
+    {
+      "line": 64,
+      "message": "Dumped type: PestTraits\\Base",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 67,
+      "message": "Call to method label() on an unknown class PestTraits\\Helper.",
+      "identifier": "class.notFound"
+    }
+  ]
+}

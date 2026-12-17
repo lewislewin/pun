@@ -1242,7 +1242,19 @@ impl Checker<'_, '_> {
     }
 
     fn with_intersections(&self, t: Type, more: Option<&[TAtomic]>) -> Type {
-        match more {
+        // PHPStan never intersects a class with a trait: only Pest's test case with its `uses()` traits
+        // (`PestTestCaseWithTraitsType`) carries them, and it describes itself as the class. Its trait members come
+        // from the Pest class reflection extension.
+        let more: Option<Vec<TAtomic>> = more.map(|more| {
+            (more.iter())
+                .filter(|m| {
+                    !matches!(m, TAtomic::Object(TObject::Named(n))
+                        if self.codebase.get_class_like(n.name.as_bytes()).is_some_and(|c| c.kind.is_trait()))
+                })
+                .cloned()
+                .collect()
+        });
+        match more.as_deref() {
             Some(more) if !more.is_empty() => intersect(
                 std::iter::once(t)
                     .chain(more.iter().map(|m| self.atom(m)))
@@ -1388,6 +1400,18 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether `class`, a parent of it, or the trait itself is where `name`'s members land.
+    fn uses_trait(&self, class: &mago_codex::metadata::class_like::ClassLikeMetadata, name: &[u8]) -> bool {
+        let lower = mago_word::word(&name.to_ascii_lowercase());
+        let uses = |k: &mago_codex::metadata::class_like::ClassLikeMetadata| {
+            k.name.as_bytes().eq_ignore_ascii_case(name)
+                || k.used_traits.iter().any(|t| t.as_bytes().eq_ignore_ascii_case(lower.as_bytes()))
+        };
+        uses(class)
+            || (class.all_parent_classes.iter())
+                .any(|p| self.codebase.get_class_like(p.as_bytes()).is_some_and(|p| uses(p)))
+    }
+
     fn object(&self, o: &TObject) -> Type {
         match o {
             TObject::NonexistentParent => Type::NonexistentParent,
@@ -1400,6 +1424,8 @@ impl Checker<'_, '_> {
                         .get_class_like(n.name.as_bytes())
                         .is_some_and(|k| k.kind == mago_codex::symbol::SymbolKind::Trait)
                     && let Some(k) = self.class_scope()
+                    // the class that uses the trait; Pest's test case reflects a bound trait's `static` as the trait's
+                    && self.uses_trait(k, n.name.as_bytes())
                 {
                     name = self.reflected_name(k.name.as_bytes());
                 }

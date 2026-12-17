@@ -80,6 +80,10 @@ impl<'a> Checker<'a, '_> {
                 self.pest
                     .then_some(&PestExpectationProperties as &dyn ClassReflectionExtension),
             )
+            .chain(
+                (!self.pest_traits.is_empty())
+                    .then_some(&PestTestCaseTraits as &dyn ClassReflectionExtension),
+            )
             .chain([&SoapClientMethods as &dyn ClassReflectionExtension])
     }
 }
@@ -170,6 +174,73 @@ impl ClassReflectionExtension for PestExpectationProperties {
                 .any(|p| p.as_bytes() == property);
         }
         is(b"Pest\\Support\\HigherOrderExpectation")
+    }
+
+    fn calls_inaccessible_method(&self, _c: &Checker, _receiver: &Type, _method: &str) -> bool {
+        false
+    }
+
+    fn static_forward(
+        &self,
+        _c: &Checker,
+        _class: &ClassLikeMetadata,
+        _declaring: &str,
+    ) -> Option<Type> {
+        None
+    }
+}
+
+/// pest-plugin-phpstan's `PestTestCaseWithTraitsType`: the test case a file's closures run on has the methods and
+/// properties of the traits its `uses()` and `pest()` bindings add, after its own. A trait's method is the trait's,
+/// so a `static` it returns stays the trait's.
+struct PestTestCaseTraits;
+
+impl PestTestCaseTraits {
+    /// The trait among `name` and the traits it uses that declares `method`: a trait's native reflection has the
+    /// methods of the traits it uses.
+    fn declaring(c: &Checker, name: &[u8], method: &[u8], depth: u8) -> Option<String> {
+        let t = c.codebase.get_class_like(name)?;
+        let lower = method.to_ascii_lowercase();
+        if t.methods.iter().any(|m| m.as_bytes() == lower.as_slice()) {
+            return Some(t.original_name.to_string());
+        }
+        (depth < 8)
+            .then(|| t.used_traits.iter().find_map(|u| Self::declaring(c, u.as_bytes(), method, depth + 1)))
+            .flatten()
+    }
+
+    fn test_case(c: &Checker, class: &ClassLikeMetadata) -> bool {
+        const TEST_CASE: &[u8] = b"PHPUnit\\Framework\\TestCase";
+        class.name.as_bytes().eq_ignore_ascii_case(TEST_CASE)
+            || c.codebase.is_instance_of(class.name.as_bytes(), TEST_CASE)
+    }
+}
+
+impl ClassReflectionExtension for PestTestCaseTraits {
+    fn method(
+        &self,
+        c: &Checker,
+        phase: MethodPhase,
+        _receiver: &Type,
+        class: &ClassLikeMetadata,
+        name: &[u8],
+    ) -> Option<MethodAnswer> {
+        if phase != MethodPhase::Last || !Self::test_case(c, class) {
+            return None;
+        }
+        let owner = c.pest_traits.iter().find_map(|t| Self::declaring(c, t.as_bytes(), name, 0))?;
+        Some(MethodAnswer::Forward(Type::Object(owner, vec![], false), Reflected::Declared))
+    }
+
+    fn has_property(&self, c: &Checker, class: &ClassLikeMetadata, property: &[u8]) -> bool {
+        let dollar = [b"$", property].concat();
+        fn has(c: &Checker, name: &[u8], dollar: &[u8], depth: u8) -> bool {
+            c.codebase.get_class_like(name).is_some_and(|t| {
+                t.properties.contains_key(&mago_word::word(dollar))
+                    || (depth < 8 && t.used_traits.iter().any(|u| has(c, u.as_bytes(), dollar, depth + 1)))
+            })
+        }
+        Self::test_case(c, class) && c.pest_traits.iter().any(|t| has(c, t.as_bytes(), &dollar, 0))
     }
 
     fn calls_inaccessible_method(&self, _c: &Checker, _receiver: &Type, _method: &str) -> bool {

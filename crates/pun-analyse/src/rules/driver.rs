@@ -739,6 +739,9 @@ fn checker<'a, 'arena>(
         switches: project.switches,
         larastan: project.larastan.as_ref(),
         pest: project.pest.is_some(),
+        pest_traits: (project.pest.as_ref())
+            .map(|p| p.test_case(codebase, file, program, names).traits)
+            .unwrap_or_default(),
         universal_object_crates: &project.universal_object_crates,
         type_coverage: project.type_coverage.as_ref(),
         larastan_state: Default::default(),

@@ -615,6 +615,7 @@ mod tests {
             method_rules: project.method_rules,
             larastan: None,
             pest: false,
+            pest_traits: Vec::new(),
             universal_object_crates: &[],
             type_coverage: None,
             larastan_state: Default::default(),

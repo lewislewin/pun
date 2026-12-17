@@ -301,6 +301,8 @@ pub(crate) struct Checker<'a, 'arena> {
     larastan: Option<&'a Larastan>,
     /// Whether pest-plugin-phpstan's extensions are on.
     pest: bool,
+    /// The traits the file's `uses()` and `pest()` bindings add to its test case.
+    pest_traits: Vec<String>,
     universal_object_crates: &'a [String],
     type_coverage: Option<&'a TypeCoverage>,
     larastan_state: larastan::State,

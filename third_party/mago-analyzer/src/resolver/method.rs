@@ -797,10 +797,19 @@ where
         candidates.push(MethodCandidate {
             metadata: class_metadata,
             method_identifier: method_id,
-            object: if is_intersection_member { object_type.clone() } else { outer_object.clone() },
+            object: match object_type {
+                // `static(Trait)`, as PHPStan describes it
+                TObject::Named(named) if is_intersection_member && class_metadata.kind.is_trait() => {
+                    TObject::Named(TNamedObject { is_static: true, ..named.clone() })
+                }
+                _ if is_intersection_member => object_type.clone(),
+                _ => outer_object.clone(),
+            },
             classname: name,
             mixin_without_magic_method: None,
-            receiver_object: is_intersection_member.then(|| outer_object.clone()),
+            // Pun: a trait is in an intersection only as Pest's test case with its `uses()` traits, whose trait
+            // methods PHPStan reflects on the trait (`PestTestCaseWithTraitsType`): `static` stays the trait's
+            receiver_object: (is_intersection_member && !class_metadata.kind.is_trait()).then(|| outer_object.clone()),
             static_generic: None,
         });
     } else if !class_metadata.require_extends.is_empty() || !class_metadata.require_implements.is_empty() {

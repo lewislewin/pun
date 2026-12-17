@@ -32,6 +32,11 @@ fn bare_test_function() {
     assert_matches_oracle("pest-test-case", "bare-test.php", "expected-bare-test.json");
 }
 
+#[test]
+fn uses_traits() {
+    assert_matches_oracle("pest-test-case", "traits.php", "expected-traits.json");
+}
+
 fn assert_matches_oracle(fixture: &str, file: &str, expected: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")

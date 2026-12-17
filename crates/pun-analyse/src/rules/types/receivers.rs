@@ -702,8 +702,9 @@ fn check_single_method<'arena>(
         });
         for class in unknown {
             let method = String::from_utf8_lossy(name.value);
+            // RuleLevelHelper's error carries no line: PHPStan puts it on the call's first line, the receiver's
             c.report(
-                name,
+                object,
                 "class.notFound",
                 format!("Call to method {method}() on an unknown class {class}."),
                 Some(super::super::DISCOVERING_SYMBOLS_TIP),
@@ -789,6 +790,7 @@ fn check_single_method<'arena>(
             &method.declaring.declaring_name(),
             visibility,
         )
+        && !pest_reachable(c, object, &t, visibility.is_protected(), &method.declaring.declaring_name())
     {
         let v = super::super::restricted(visibility);
         let identifier = if visibility.is_private() {
@@ -1122,4 +1124,25 @@ fn callable_receiver(
         );
     }
     found
+}
+
+/// pest-plugin-phpstan's `TestCaseMemberVisibilityIgnoreExtension`: a test runs on a subclass of its test case,
+/// so a protected method called on a bare `test()` or on `$this` that is a PHPUnit test case is reachable, and so is
+/// a private one that a trait its `uses()` binds declares, since Pest copies those traits onto the class.
+fn pest_reachable(c: &Checker, object: &Expression, t: &Type, protected: bool, declaring: &str) -> bool {
+    let receiver = match object {
+        Expression::Call(Call::Function(call)) => {
+            call.argument_list.arguments.is_empty()
+                && matches!(call.function, Expression::Identifier(id)
+                    if id.value().rsplit(|b| *b == b'\\').next().is_some_and(|n| n.eq_ignore_ascii_case(b"test")))
+        }
+        Expression::Variable(Variable::Direct(v)) => v.name == b"$this",
+        _ => false,
+    };
+    c.pest
+        && receiver
+        && (protected || c.pest_traits.iter().any(|t| t.eq_ignore_ascii_case(declaring)))
+        && declared::with_classes(c, || {
+            is_super_type_of(&Type::Object("PHPUnit\\Framework\\TestCase".into(), vec![], false), t).yes()
+        })
 }
