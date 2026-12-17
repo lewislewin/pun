@@ -126,7 +126,7 @@ fn accessor_over_tag_on_this() {
         }),
     )
     .unwrap();
-    let mut got: BTreeMap<u64, String> = run
+    let got: BTreeMap<u64, String> = run
         .dumped
         .into_iter()
         .map(|d| (u64::from(d.line), d.type_id))
