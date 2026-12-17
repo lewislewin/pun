@@ -98,6 +98,13 @@ impl App {
                 .or_insert(concrete);
         }
         for (key, concrete) in bootstrap_bindings(root) {
+            let concrete = match concrete.strip_prefix(GUARD_BINDING) {
+                Some(guard) => match app.guard_class((!guard.is_empty()).then_some(guard)) {
+                    Some(class) => class.to_string(),
+                    None => continue,
+                },
+                None => concrete,
+            };
             app.container
                 .entry(key.to_ascii_lowercase())
                 .or_insert(concrete);
@@ -204,6 +211,9 @@ impl App {
         driver_class(auth.get("guards")?.get(guard)?.get("driver")?.as_str()?)
     }
 }
+
+/// The concrete of a binding to `Auth::guard($name)`, which the container resolves with the config.
+const GUARD_BINDING: &str = "\0guard:";
 
 pub(crate) fn driver_class(driver: &str) -> Option<&'static str> {
     match driver {
@@ -379,6 +389,24 @@ fn provider_bindings(path: &Path, class_keys: bool) -> Vec<(String, String)> {
                     key,
                     String::from_utf8_lossy(self.names.get(&id.span())).into_owned(),
                 ));
+            } else if let Expression::Call(Call::StaticMethod(call)) = returned
+                && let Expression::Identifier(facade) = call.class
+                && self
+                    .names
+                    .get(&facade.span())
+                    .eq_ignore_ascii_case(b"Illuminate\\Support\\Facades\\Auth")
+                && matches!(&call.method, ClassLikeMemberSelector::Identifier(m) if m.value.eq_ignore_ascii_case(b"guard"))
+            {
+                // Fortify's `bind(StatefulGuard::class, fn () => Auth::guard(config('fortify.guard')))`: the guard
+                // named by a string, or else the default one
+                let guard = match call.argument_list.arguments.first().map(|a| a.value()) {
+                    Some(Expression::Literal(Literal::String(LiteralString {
+                        value: Some(g),
+                        ..
+                    }))) => String::from_utf8_lossy(g).into_owned(),
+                    _ => String::new(),
+                };
+                self.found.push((key, format!("{GUARD_BINDING}{guard}")));
             }
         }
     }

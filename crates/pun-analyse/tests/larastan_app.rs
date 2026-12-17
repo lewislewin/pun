@@ -528,6 +528,90 @@ fn bootstrap_container_bindings() {
     );
 }
 
+/// Larastan's ContractsMethodsExtension gives an `Illuminate\Contracts` interface the methods of what the booted
+/// container resolves it to. Fortify binds `StatefulGuard::class` to `Auth::guard(config('fortify.guard'))`, the
+/// default guard's SessionGuard, so `setRequest()` is found on a `StatefulGuard`. PHPStan 2.3.5 with Larastan 3.14.0
+/// in a Laravel 13.44.1 app with Fortify reports no error on `Auth::guard('api')->setRequest($request)`, where the
+/// `passport` guard is typed `StatefulGuard`; without the binding, the method is undefined.
+#[test]
+fn guard_bound_by_a_package() {
+    let analyse = |package: bool| {
+        let root = std::env::temp_dir().join(format!(
+            "pun-guard-binding-{package}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let framework = root.join("vendor/laravel/framework/src/Illuminate/Foundation");
+        for dir in [
+            &framework,
+            &root.join("app"),
+            &root.join("config"),
+            &root.join("vendor/composer"),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        std::fs::write(
+            framework.join("Application.php"),
+            "<?php\n\nnamespace Illuminate\\Foundation;\n\nclass Application\n{\n    const VERSION = '13.44.1';\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("config/auth.php"),
+            "<?php\n\nreturn [\n    'defaults' => ['guard' => 'web'],\n    'guards' => [\n        'web' => ['driver' => 'session', 'provider' => 'users'],\n    ],\n];\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("laravel.php"),
+            "<?php\n\nnamespace Illuminate\\Contracts\\Auth {\n    interface Guard {}\n    interface StatefulGuard extends Guard {}\n}\n\nnamespace Illuminate\\Auth {\n    class SessionGuard implements \\Illuminate\\Contracts\\Auth\\StatefulGuard\n    {\n        public function setRequest(object $request): static\n        {\n            return $this;\n        }\n    }\n}\n\nnamespace Illuminate\\Support\\Facades {\n    class Auth\n    {\n        public static function guard(?string $name = null): \\Illuminate\\Contracts\\Auth\\StatefulGuard\n        {\n            throw new \\Exception();\n        }\n    }\n}\n",
+        )
+        .unwrap();
+        if package {
+            let src = root.join("vendor/laravel/fortify/src");
+            std::fs::create_dir_all(&src).unwrap();
+            std::fs::write(
+                root.join("vendor/composer/installed.json"),
+                r#"{"packages": [{"name": "laravel/fortify", "install-path": "../laravel/fortify", "autoload": {"psr-4": {"Laravel\\Fortify\\": "src/"}}, "extra": {"laravel": {"providers": ["Laravel\\Fortify\\FortifyServiceProvider"]}}}]}"#,
+            )
+            .unwrap();
+            std::fs::write(
+                src.join("FortifyServiceProvider.php"),
+                "<?php\n\nnamespace Laravel\\Fortify;\n\nuse Illuminate\\Contracts\\Auth\\StatefulGuard;\nuse Illuminate\\Support\\Facades\\Auth;\n\nclass FortifyServiceProvider\n{\n    public function register(): void\n    {\n        $this->app->bind(StatefulGuard::class, function () {\n            return Auth::guard(config('fortify.guard', null));\n        });\n    }\n}\n",
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            root.join("app/Probe.php"),
+            "<?php\n\nuse Illuminate\\Support\\Facades\\Auth;\n\nfunction probe(object $request): void\n{\n    Auth::guard('api')->setRequest($request);\n}\n",
+        )
+        .unwrap();
+        let mut parameters = Array::new();
+        parameters.set(Key::from("level"), Parameter::Int(6));
+        parameters.set(Key::from("noModelMake"), Parameter::Bool(true));
+        parameters.set(
+            Key::from("fileExtensions"),
+            Parameter::Array(Array::list([Parameter::str("php")])),
+        );
+        let mut project = Project::from_config(&root, &parameters);
+        project.analysed = vec![root.join("app/Probe.php")];
+        project.scanned = vec![root.join("laravel.php"), framework.join("Application.php")];
+        let got: Vec<_> = (run(&project).unwrap().into_iter())
+            .map(|e| (e.line, e.identifier, e.message))
+            .collect();
+        std::fs::remove_dir_all(&root).unwrap();
+        got
+    };
+    assert_eq!(analyse(true), vec![]);
+    assert_eq!(
+        analyse(false),
+        vec![(
+            7,
+            "method.notFound".to_string(),
+            "Call to an undefined method Illuminate\\Contracts\\Auth\\StatefulGuard::setRequest()."
+                .to_string()
+        )]
+    );
+}
+
 /// Larastan asks the booted container for the kernel contracts: an app's `Application::configure()` calls
 /// ApplicationBuilder::withKernels(), which binds the framework's kernels, and the Testbench skeleton binds
 /// Testbench's. A contract nothing binds stays the contract. PHPStan 2.4.0 with Larastan 3.16.0 in a Laravel 13.46.0
