@@ -1,0 +1,38 @@
+{
+    "test": "Type/PunDocumentBuilderMixinsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-document-builder-mixins.php",
+            "declares": [
+                "pundocumentbuildermixins\\read"
+            ],
+            "asserts": [
+                29,
+                30
+            ],
+            "errors": [
+                {
+                    "line": 18,
+                    "identifier": "missingType.generics",
+                    "message": "PHPDoc tag @mixin contains generic class PunDocumentBuilderMixins\\DocumentBuilder but does not specify its types: TModel",
+                    "tip": null
+                },
+                {
+                    "line": 29,
+                    "identifier": "property.protected",
+                    "message": "Access to protected property PunDocumentBuilderMixins\\Note::$scopes.",
+                    "tip": null
+                },
+                {
+                    "line": 30,
+                    "identifier": "property.protected",
+                    "message": "Access to protected property PunDocumentBuilderMixins\\Note::$passthru.",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

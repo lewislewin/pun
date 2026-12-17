@@ -39,11 +39,25 @@ impl<'a> Checker<'a, '_> {
 
     /// The `@mixin` types a property lookup reads. A mixin with the class's own span is Pun's forward of a Laravel
     /// contract (larastan/app.rs `contract_mixins()`), which Larastan's ContractsMethodsExtension and
-    /// AuthsMethodsExtension give methods only.
+    /// AuthsMethodsExtension give methods only. The bare `@mixin Builder`s Larastan's port reads for properties only
+    /// (larastan/types.rs `bare_builder_mixins()`) come after.
     pub(super) fn mixins(&self, k: &'a ClassLikeMetadata) -> Vec<Type> {
-        self.lineage(k)
+        let lineage = || self.lineage(k);
+        lineage()
             .flat_map(|a| a.mixins.iter().filter(move |m| m.span != a.span))
             .map(|m| self.to_phpstan(&m.type_union))
+            .chain(
+                lineage()
+                    .flat_map(|a| a.property_mixins.iter())
+                    .map(|m| self.to_phpstan(&m.type_union))
+                    // MixinPropertiesClassReflectionExtension's `$inProcess`: the Eloquent builder's own
+                    // QueriesRelationships trait carries `@mixin Builder`
+                    .filter(|t| {
+                        !t.object_class_names().iter().any(|n| {
+                            lineage().any(|a| a.name.as_bytes().eq_ignore_ascii_case(n.as_bytes()))
+                        })
+                    }),
+            )
             .collect()
     }
 
@@ -258,9 +272,34 @@ impl<'a> Checker<'a, '_> {
             Type::Template(tt) => self.property_of(&tt.bound, property),
             t => {
                 let k = self.class_like(class_of(t)?).found()?;
-                let declaring = self
+                // MixinPropertiesClassReflectionExtension: a class without the property gives its `@mixin`'s,
+                // whatever its visibility, so a non-public one is reported as such
+                let Some(declaring) = self
                     .codebase
-                    .get_declaring_property_class(k.name.as_bytes(), property)?;
+                    .get_declaring_property_class(k.name.as_bytes(), property)
+                else {
+                    if !property_access::allows_dynamic_properties(self, k)
+                        || k.magic_property_ids.contains_key(&word(property))
+                    {
+                        return None;
+                    }
+                    // MixinPropertiesClassReflectionExtension's `$inProcess`: the Eloquent builder's contract
+                    // carries `@mixin` the builder
+                    thread_local! {
+                        static IN_PROCESS: std::cell::RefCell<Vec<Vec<u8>>> = const { std::cell::RefCell::new(Vec::new()) };
+                    }
+                    let key = k.name.as_bytes().to_ascii_lowercase();
+                    if IN_PROCESS.with_borrow(|p| p.contains(&key)) {
+                        return None;
+                    }
+                    IN_PROCESS.with_borrow_mut(|p| p.push(key));
+                    let found = self
+                        .mixins(k)
+                        .iter()
+                        .find_map(|m| self.property_of(m, property));
+                    IN_PROCESS.with_borrow_mut(Vec::pop);
+                    return found;
+                };
                 let d = self.codebase.get_class_like(declaring.as_bytes())?;
                 let visibility = d.properties.get(&word(property))?.read_visibility;
                 // A trait's members belong to the class that uses it, which PHPStan's visibility check compares.

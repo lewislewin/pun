@@ -115,6 +115,7 @@ fn resolve(codebase: &CodebaseMetadata, t: &TypeMetadata) -> Option<TUnion> {
 /// `DocumentModel` trait carries. Larastan's ModelForwardsCallsExtension answers a model's static builder call
 /// (`Site::where()`) before PHPStan reads the mixin, and types it with the model; followed instead, the mixin
 /// binds the builder to its `Model` bound, so `Site::where()->first()` reads as `Model`.
+/// MixinPropertiesClassReflectionExtension still reads the mixin's properties, so it moves to `property_mixins`.
 pub(crate) fn bare_builder_mixins(codebase: &mut CodebaseMetadata) {
     let bare = |codebase: &CodebaseMetadata, m: &TypeMetadata| {
         matches!(m.type_union.types.as_ref(), [TAtomic::Reference(TReference::Symbol {
@@ -137,12 +138,11 @@ pub(crate) fn bare_builder_mixins(codebase: &mut CodebaseMetadata) {
                 .expect("collected above")
                 .mixins,
         );
-        let kept = mixins.into_iter().filter(|m| !bare(codebase, m)).collect();
-        codebase
-            .class_likes
-            .get_mut(&key)
-            .expect("collected above")
-            .mixins = kept;
+        let (bare_mixins, kept): (Vec<_>, Vec<_>) =
+            mixins.into_iter().partition(|m| bare(codebase, m));
+        let k = codebase.class_likes.get_mut(&key).expect("collected above");
+        k.mixins = kept;
+        k.property_mixins = bare_mixins;
     }
 }
 

@@ -147,6 +147,10 @@ pub struct ClassLikeMetadata {
     /// Mixin types from @mixin annotations - these types' methods/properties
     /// can be accessed via magic methods (__call, __get, __set, __callStatic)
     pub mixins: Vec<TypeMetadata>,
+    /// Pun: `@mixin` types read for properties only, as declared (not inherited): pun-analyse's Larastan port moves a
+    /// model's bare `@mixin Builder` here, whose methods Larastan's extensions answer first
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub property_mixins: Vec<TypeMetadata>,
     #[cfg_attr(feature = "serde", serde(default))]
     declared_mixin_count: Option<usize>,
     #[cfg_attr(feature = "serde", serde(default))]
@@ -257,6 +261,7 @@ impl ClassLikeMetadata {
             type_aliases: WordMap::default(),
             imported_type_aliases: WordMap::default(),
             mixins: Vec::default(),
+            property_mixins: Vec::default(),
             declared_mixin_count: None,
             yield_type: None,
             version_constraint: VersionConstraint::unconstrained(),

@@ -696,6 +696,18 @@ pub fn populate_class_like_types(
         }
     }
 
+    for mixin_type in &mut metadata.property_mixins {
+        if force_repopulation || mixin_type.type_union.needs_population() {
+            populate_union_type(
+                &mut mixin_type.type_union,
+                codebase_symbols,
+                Some(&class_like_reference_source),
+                symbol_references,
+                force_repopulation,
+            );
+        }
+    }
+
     if let Some(yield_type) = &mut metadata.yield_type
         && (force_repopulation || yield_type.type_union.needs_population())
     {

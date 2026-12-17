@@ -1177,8 +1177,27 @@ where
         // Check mixins.
         // Pun: a mixin with the class's own span is pun-analyse's forward of a Laravel contract to its concrete class
         // or auth model (Larastan's ContractsMethodsExtension and AuthsMethodsExtension), which finds methods only
-        let mixins: Vec<_> =
+        let mut mixins: Vec<_> =
             class_metadata.mixins.iter().filter(|mixin| mixin.span != class_metadata.span).cloned().collect();
+        // Pun: and the mixins read for properties only, declared on the class, a parent or a used trait
+        mixins.extend(
+            std::iter::once(&class_metadata.name)
+                .chain(class_metadata.all_parent_classes.iter())
+                .chain(class_metadata.used_traits.iter())
+                .filter_map(|name| context.codebase.get_class_like(name.as_bytes()))
+                .flat_map(|metadata| metadata.property_mixins.iter().cloned())
+                // MixinPropertiesClassReflectionExtension's `$inProcess`: the Eloquent builder's own
+                // QueriesRelationships trait carries `@mixin Builder`
+                .filter(|mixin| {
+                    !mixin.type_union.types.iter().any(|atomic| match atomic {
+                        TAtomic::Object(TObject::Named(named)) => {
+                            named.name == class_metadata.name
+                                || class_metadata.all_parent_classes.contains(&named.name)
+                        }
+                        _ => false,
+                    })
+                }),
+        );
         // Pun: PHPStan's ClassReflection::hasInstanceProperty() asks MixinPropertiesClassReflectionExtension only for a
         // class that allows dynamic properties
         if !mixins.is_empty()
@@ -2259,6 +2278,11 @@ fn find_property_in_single_mixin(
     // Mixin access is always external, so a non-public real property defers to a magic
     // `@property*` annotation when the mixin class documents one.
     if let Some(found) = resolve_property_for_external_access(codebase, mixin_metadata, prop_name) {
+        return Some(found);
+    }
+    // Pun: MixinPropertiesClassReflectionExtension asks hasInstanceProperty(), which a non-public property answers
+    // too (the access rule then reports it as non-public)
+    if let Some(found) = resolve_declared_property(codebase, mixin_metadata, prop_name, true, None) {
         return Some(found);
     }
     // Pun: hasInstanceProperty() on the mixin asks its own extensions, so a mixin's own `@mixin` answers too

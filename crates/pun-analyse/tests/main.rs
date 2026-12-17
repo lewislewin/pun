@@ -179,6 +179,7 @@ mod mixed_addition;
 mod mixed_case_alias;
 mod mixed_spreads;
 mod mixed_subtraction;
+mod mixin_visibility;
 mod mockery;
 mod morph_to_this;
 mod named_argument_registration;
