@@ -1668,6 +1668,25 @@ fn infer_method_templates(
     }
 }
 
+/// RelationOfType's result is the relation method's return type as written: a relation written without its
+/// arguments (`HasMany`) stays without them, not filled with its templates' bounds.
+fn written_arguments(t: TAtomic) -> TAtomic {
+    match t {
+        TAtomic::Object(TObject::Named(n))
+            if !n.is_exact
+                && n.type_parameters.as_ref().is_some_and(|p| {
+                    !p.is_empty() && p.iter().all(TUnion::from_template_fallback)
+                }) =>
+        {
+            TAtomic::Object(TObject::Named(TNamedObject {
+                type_parameters: None,
+                ..n
+            }))
+        }
+        t => t,
+    }
+}
+
 fn plain(t: TAtomic) -> TAtomic {
     match t {
         TAtomic::Object(TObject::Named(n)) => TAtomic::Object(TObject::Named(
@@ -1872,8 +1891,11 @@ pub(crate) fn late_builder(
                         )),
                     )))
                 });
-            let mut relation =
-                TUnion::from_vec(relation.types.iter().cloned().map(plain).collect());
+            let mut relation = TUnion::from_vec(
+                (relation.types.iter().cloned().map(plain))
+                    .map(written_arguments)
+                    .collect(),
+            );
             relation.set_ignore_nullable_issues(true);
             relation.set_ignore_falsable_issues(true);
             Some(relation)

@@ -1,0 +1,28 @@
+{
+    "test": "Type/PunWrittenEagerRelationsTest",
+    "configs": [
+        "tests/Type/data/config-with-migrations.neon"
+    ],
+    "cases": [
+        {
+            "file": "tests/Type/data/pun-written-eager-relations.php",
+            "declares": [
+                "punwritteneagerrelations\\post",
+                "punwritteneagerrelations\\test"
+            ],
+            "asserts": [
+                31,
+                34,
+                37
+            ],
+            "errors": [
+                {
+                    "line": 14,
+                    "identifier": "missingType.generics",
+                    "message": "Method PunWrittenEagerRelations\\Post::comments() return type with generic class Illuminate\\Database\\Eloquent\\Relations\\HasMany does not specify its types: TRelatedModel, TDeclaringModel",
+                    "tip": null
+                }
+            ]
+        }
+    ]
+}

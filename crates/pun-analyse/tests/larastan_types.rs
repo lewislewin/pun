@@ -197,6 +197,9 @@
 //! Type/PunUnknownEagerRelationsTest.json (a closure eager-loading a relation Larastan can't find, which RelationOfType
 //! types `Relation<*, *, *>`) has its assertions and errors from PHPStan 2.3.5 with Larastan 3.14.0 at level 8 in a
 //! Laravel 13 app.
+//! Type/PunWrittenEagerRelationsTest.json (a closure eager-loading a relation whose method returns `HasMany` without
+//! its arguments, which RelationOfType keeps as written) has its assertions and error from PHPStan 2.3.5 with Larastan
+//! 3.14.0 at level 8 in a Laravel 13 app.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
