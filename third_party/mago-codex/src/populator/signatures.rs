@@ -75,10 +75,17 @@ pub fn populate_function_like_metadata(
             && native.type_union.types.iter().all(|atomic| {
                 atomic.is_null() || matches!(atomic, TAtomic::Object(TObject::Named(object)) if !object.is_intersection())
             })
-            && documented.type_union.types.iter().any(|atomic| match atomic {
-                TAtomic::Object(TObject::Named(object)) => !codebase_symbols.contains(object.name.to_ascii_lowercase()),
-                TAtomic::Reference(TReference::Symbol { name, .. }) => !codebase_symbols.contains(name.to_ascii_lowercase()),
-                _ => false,
+            && documented.type_union.types.iter().any(|atomic| {
+                // a pseudo type that Larastan resolves later (`builder-of<…>`) is no class name: leave it to the docblock
+                let unknown_class = |name: &Word| {
+                    name.as_bytes().iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'\\' | 0x80..))
+                        && !codebase_symbols.contains(name.to_ascii_lowercase())
+                };
+                match atomic {
+                    TAtomic::Object(TObject::Named(object)) => unknown_class(&object.name),
+                    TAtomic::Reference(TReference::Symbol { name, .. }) => unknown_class(name),
+                    _ => false,
+                }
             })
         {
             parameter_metadata.type_metadata = Some(native.clone());
