@@ -273,6 +273,36 @@ fn observe_template_arguments<'arena>(
     }
 }
 
+/// A pass over the whole file whose types are thrown away: the extensions' hooks keep what they read
+/// (`AnalyseExtension::needs_first_pass()`).
+fn first_pass(run: &Run<'_, '_>, extensions: &[&dyn crate::AnalyseExtension]) {
+    let Run {
+        arena,
+        file,
+        program,
+        names,
+        codebase,
+        php_version,
+        ..
+    } = *run;
+    let mut registry = super::return_types::registry(codebase, file, program, names, extensions);
+    super::regex_shapes::register(&mut registry, php_version);
+    registry.register_function_provider(super::ini_get::IniGet { php_version });
+    registry.register_function_provider(super::mb_encoding::MbEncoding { php_version });
+    let mut settings = Settings::new(crate::codebase::php_version(php_version));
+    settings.track_variable_flow = false;
+    settings.track_native_types = false;
+    settings.mixin_receiver_binding = false;
+    for extension in extensions {
+        extension.settings(&mut settings);
+    }
+    let analyzer = Analyzer::new(arena, file, names, codebase, &registry, settings);
+    let mut result = AnalysisResult::new(SymbolReferences::new());
+    crate::mago::contained("analyser's first pass", file, || {
+        analyzer.analyze_with_artifacts(program, &mut result)
+    });
+}
+
 fn analyse_observed(run: &Run<'_, '_>, observed: Observed<'_>) -> Inferred {
     let Run {
         arena,
@@ -326,6 +356,9 @@ fn analyse_observed(run: &Run<'_, '_>, observed: Observed<'_>) -> Inferred {
     let children = children.spans;
     wanted.extend(children);
     wanted.extend(origins::dependencies(&origins, &wanted));
+    if extensions.iter().any(|e| e.needs_first_pass(file, program)) {
+        first_pass(run, extensions);
+    }
     let mut registry = super::return_types::registry(codebase, file, program, names, extensions);
     super::regex_shapes::register(&mut registry, php_version);
     registry.register_function_provider(super::ini_get::IniGet { php_version });

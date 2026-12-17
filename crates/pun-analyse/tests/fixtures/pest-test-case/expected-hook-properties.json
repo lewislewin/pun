@@ -1,0 +1,14 @@
+{
+  "errors": [
+    {
+      "line": 18,
+      "message": "Dumped type: PunHookProperties\\Base|PunHookProperties\\Child",
+      "identifier": "phpstan.dumpType"
+    },
+    {
+      "line": 22,
+      "message": "Dumped type: PunHookProperties\\Base|PunHookProperties\\Child",
+      "identifier": "phpstan.dumpType"
+    }
+  ]
+}

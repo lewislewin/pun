@@ -17,6 +17,11 @@ namespace Pest\PendingCalls {
      */
     final class TestCall
     {
+        public function __get(string $name): self
+        {
+            return $this;
+        }
+
         /**
          * @param  array<int, mixed>  $arguments
          */
@@ -38,6 +43,8 @@ namespace Pest\PendingCalls {
             return $this;
         }
     }
+
+    final class BeforeEachCall {}
 
     final class DescribeCall {}
 
@@ -96,10 +103,19 @@ namespace Pest {
 }
 
 namespace {
+    use Pest\PendingCalls\BeforeEachCall;
     use Pest\PendingCalls\DescribeCall;
     use Pest\PendingCalls\TestCall;
     use Pest\PendingCalls\UsesCall;
     use Pest\Support\HigherOrderTapProxy;
+
+    /**
+     * @param-closure-this TestCall  $closure
+     */
+    function beforeEach(?Closure $closure = null): BeforeEachCall
+    {
+        return new BeforeEachCall;
+    }
 
     function describe(string $description, Closure $tests): DescribeCall
     {

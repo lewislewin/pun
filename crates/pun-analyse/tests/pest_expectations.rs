@@ -49,6 +49,18 @@ fn test_call_methods() {
     );
 }
 
+// PestHookPropertyReader and TestCaseDynamicPropertyTypeExtension: `$this->thing` is every `beforeEach()` hook's type
+// wherever it is read, a hook later in the file and the one that just assigned it included. Expected output from
+// PHPStan 2.3.5 with pest-plugin-phpstan 5.3.1 at level 6, on hook-properties.php.
+#[test]
+fn hook_properties() {
+    assert_matches_oracle(
+        "pest-test-case",
+        "hook-properties.php",
+        "expected-hook-properties.json",
+    );
+}
+
 fn assert_matches_oracle(fixture: &str, file: &str, expected: &str) {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")

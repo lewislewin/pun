@@ -5,7 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use mago_allocator::LocalArena;
 use mago_analyzer::plugin::context::InvocationInfo;
@@ -54,6 +54,17 @@ pub struct Pest {
     global: Vec<String>,
     /// Classes and traits bound with `in()`, by target: a directory (ending in `/`) or a file.
     targets: Vec<(String, Vec<String>)>,
+    /// What each file's `beforeEach()` hooks assign, by file and property (`Pest::needs_first_pass()`).
+    hooks: Arc<Mutex<HashMap<String, HookPass>>>,
+}
+
+/// A file's pass over its hooks' assignments.
+#[derive(Clone, Debug)]
+enum HookPass {
+    /// The first pass, collecting them; `true` once its registry is built.
+    First(bool, HashMap<String, TUnion>),
+    /// The main pass, reading them.
+    Done(HashMap<String, TUnion>),
 }
 
 /// The class a test file's closures are bound to, and the traits bound beside it.
@@ -621,6 +632,10 @@ fn hook_assignments(program: &Program<'_>) -> HashMap<Span, String> {
 struct HookProperties {
     assignments: HashMap<Span, String>,
     assigned: Mutex<HashMap<String, TUnion>>,
+    /// Every hook's types, from a first pass over the file (`Pest::needs_first_pass()`).
+    complete: Option<HashMap<String, TUnion>>,
+    /// In the first pass, the file and where it keeps what the hooks assign.
+    first: Option<(String, Arc<Mutex<HashMap<String, HookPass>>>)>,
 }
 
 impl ExpressionHook for HookProperties {
@@ -644,6 +659,12 @@ impl ExpressionHook for HookProperties {
                     ),
                     None => ty.clone(),
                 };
+                if let Some((file, hooks)) = &self.first
+                    && let Some(HookPass::First(_, types)) =
+                        hooks.lock().expect("not poisoned").get_mut(file)
+                {
+                    types.insert(name.clone(), ty.clone());
+                }
                 assigned.insert(name.clone(), ty);
             }
             return Ok(());
@@ -655,13 +676,14 @@ impl ExpressionHook for HookProperties {
             return Ok(());
         };
         let name = String::from_utf8_lossy(property.value).into_owned();
-        let Some(ty) = self
-            .assigned
-            .lock()
-            .expect("not poisoned")
-            .get(&name)
-            .cloned()
-        else {
+        let complete = self.complete.as_ref().and_then(|c| c.get(&name)).cloned();
+        let Some(ty) = complete.or_else(|| {
+            self.assigned
+                .lock()
+                .expect("not poisoned")
+                .get(&name)
+                .cloned()
+        }) else {
             return Ok(());
         };
         let Some(object) = context.get_expression_type(p.object) else {
@@ -743,11 +765,49 @@ impl crate::AnalyseExtension for Pest {
         }
         let assignments = hook_assignments(program);
         if !assignments.is_empty() {
+            let key = String::from_utf8_lossy(&file.name).into_owned();
+            let mut hooks = self.hooks.lock().expect("not poisoned");
+            let (complete, first) = match hooks.get_mut(&key) {
+                Some(HookPass::First(registered @ false, _)) => {
+                    *registered = true;
+                    (None, true)
+                }
+                Some(pass @ HookPass::First(true, _)) => {
+                    let HookPass::First(_, types) = pass.clone() else {
+                        unreachable!("matched above");
+                    };
+                    *pass = HookPass::Done(types.clone());
+                    (Some(types), false)
+                }
+                Some(HookPass::Done(types)) => (Some(types.clone()), false),
+                None => (None, false),
+            };
+            drop(hooks);
             registry.register_expression_hook(HookProperties {
                 assignments,
                 assigned: Mutex::new(HashMap::new()),
+                complete,
+                first: first.then(|| (key, Arc::clone(&self.hooks))),
             });
         }
+    }
+
+    /// `PestHookPropertyReader` reads every hook's assignment before the analyser reaches the file, so a property
+    /// two hooks assign has both types wherever it is read: a first pass collects them.
+    fn needs_first_pass(&self, file: &File, program: &Program<'_>) -> bool {
+        let key = String::from_utf8_lossy(&file.name).into_owned();
+        let mut hooks = self.hooks.lock().expect("not poisoned");
+        if hooks.contains_key(&key) {
+            return false;
+        }
+        let assignments = hook_assignments(program);
+        let mut names: Vec<&String> = assignments.values().collect();
+        names.sort_unstable();
+        let needed = names.windows(2).any(|w| w[0] == w[1]);
+        if needed {
+            hooks.insert(key, HookPass::First(false, HashMap::new()));
+        }
+        needed
     }
 
     fn settings(&self, _: &mut Settings) {}

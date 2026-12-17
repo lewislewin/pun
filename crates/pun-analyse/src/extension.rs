@@ -42,6 +42,12 @@ pub trait AnalyseExtension: Send + Sync {
     ) {
     }
 
+    /// Whether the file needs a pass of its own before the one whose types the rules read, for a hook that reads
+    /// what the whole file assigns (pest-plugin-phpstan's `TestCaseDynamicPropertyTypeExtension`).
+    fn needs_first_pass(&self, _file: &mago_database::file::File, _program: &Program<'_>) -> bool {
+        false
+    }
+
     /// Changes the analyser's settings.
     fn settings(&self, settings: &mut Settings);
 
