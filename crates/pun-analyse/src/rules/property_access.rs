@@ -196,20 +196,47 @@ pub(super) fn state(program: &Program) -> State {
     state
 }
 
-/// The guard of a named property fetch on a variable or on a chain of them (`$meta->range->start`), keyed as
+/// The guard of a property fetch on a variable or on a chain of them (`$meta->range->start`), keyed as
 /// `has_fetch_type()` looks it up.
-fn fetch_guard(e: &Expression) -> Option<Guard> {
+pub(super) fn fetch_guard(e: &Expression) -> Option<Guard> {
     let Expression::Access(Access::Property(p)) = unparen(e) else {
         return None;
     };
-    let ClassLikeMemberSelector::Identifier(id) = &p.property else {
+    Some(var_guard(
+        object_key(p.object)?.as_bytes(),
+        &selector_key(&p.property)?,
+    ))
+}
+
+/// The name a fetch is remembered under: its identifier, or the variable of a dynamic name (`$model->{$column}`),
+/// which PHPStan's printer writes as the same expression whatever constant strings the variable holds.
+fn selector_key(selector: &ClassLikeMemberSelector) -> Option<Vec<u8>> {
+    match selector {
+        ClassLikeMemberSelector::Identifier(id) => Some(id.value.to_vec()),
+        selector => Some(dynamic_key(dynamic_variable(selector)?)),
+    }
+}
+
+/// A truthy `?->` fetch (`if ($item?->booking)`) makes its `->` fetch known; a falsey one may have short-circuited, and
+/// one compared (`=== null`) may be the null, so neither does.
+pub(super) fn nullsafe_truthy(e: &Expression, out: &mut Vec<Guard>) {
+    out.extend(nullsafe_fetch_guard(e));
+}
+
+/// The `->` fetch TypeSpecifier::createNullsafeTypes() specifies along with a `?->` one that cannot be null in the
+/// context: the truthy `$item?->booking`, or the `$item?->booking` of an isset().
+fn nullsafe_fetch_guard(e: &Expression) -> Option<Guard> {
+    let Expression::Access(Access::NullSafeProperty(p)) = unparen(e) else {
         return None;
     };
-    Some(var_guard(object_key(p.object)?.as_bytes(), id.value))
+    Some(var_guard(
+        object_key(p.object)?.as_bytes(),
+        &selector_key(&p.property)?,
+    ))
 }
 
 /// The key of a variable or a chain of named property fetches on one (`$queued->job`), as `fetch_guard()` writes it.
-fn object_key(e: &Expression) -> Option<String> {
+pub(super) fn object_key(e: &Expression) -> Option<String> {
     match unparen(e) {
         Expression::Variable(Variable::Direct(v)) => {
             Some(String::from_utf8_lossy(v.name).into_owned())
@@ -312,6 +339,9 @@ pub(super) fn narrowed(
 fn chain(e: &Expression, resolve: &dyn Fn(&Identifier) -> String, out: &mut Vec<Guard>) {
     let e = unparen(e);
     if let Some(g) = fetch_guard(e) {
+        out.push(g);
+    }
+    if let Some(g) = nullsafe_fetch_guard(e) {
         out.push(g);
     }
     if let Some(g) = static_fetch(e, resolve) {

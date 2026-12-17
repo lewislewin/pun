@@ -1,0 +1,515 @@
+--- a/crates/pun-analyse/src/laravel/mod.rs
++++ b/crates/pun-analyse/src/laravel/mod.rs
+@@ -1116,6 +1116,21 @@
+     }
+ }
+ 
++/// A member type read on `object` expanded as a declared property's is: a raw generic class
++/// (`getRevenueCentresAttribute(): Collection`, a `collection` cast) gets its template bounds, as PHPStan's
++/// ObjectType does, so a trait method of it (`toArray()`'s `array<TKey, mixed>`) is `array<mixed>`.
++fn expand_member_type(codebase: &CodebaseMetadata, object: &TNamedObject, mut ty: TUnion) -> TUnion {
++    let options = TypeExpansionOptions {
++        self_class: codebase
++            .get_class_like(object.name.as_bytes())
++            .map(|c| c.name),
++        static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
++        ..Default::default()
++    };
++    expand_union(codebase, &mut ty, &options);
++    ty
++}
++
+ impl ExpressionHook for ModelAttributes {
+     fn after_expression(
+         &self,
+@@ -1217,6 +1232,7 @@
+                                 accessor_type(context.codebase(), &n.name.as_str_lossy(), &name)
+                             })
+                             .flatten()
++                            .map(|ty| expand_member_type(context.codebase(), n, ty))
+                     };
+                     match column {
+                         // Larastan's accessor extensions answer before the `@property` tag (a readable native
+@@ -1237,7 +1253,7 @@
+                             }
+                             ty
+                         }
+-                        Some(ty) if !declared => ty.clone(),
++                        Some(ty) if !declared => expand_member_type(codebase, n, ty.clone()),
+                         None if !declared && relation_count(context.codebase(), class, &name) => {
+                             get_int_range(Some(0), None)
+                         }
+--- a/crates/pun-analyse/src/codebase.rs
++++ b/crates/pun-analyse/src/codebase.rs
+@@ -645,6 +645,21 @@
+             function.return_type_metadata = Some(TypeMetadata::new(reflected, span));
+         }
+     }
++    // ParseStrParameterOutTypeExtension: `parse_str()`'s and `mb_parse_str()`'s `$result` is
++    // `array<int|string, array<mixed>|string>`, where Mago's stubs give string keys and values nested two deep (the
++    // extension's lowercase and uppercase accessories of a lowercase or uppercase input are not kept)
++    for name in ["parse_str", "mb_parse_str"] {
++        if let Some(out) = metadata
++            .function_likes
++            .get_mut(&(mago_word::word(""), mago_word::word(name)))
++            .and_then(|function| function.parameters.get_mut(1))
++            .and_then(|parameter| parameter.out_type.as_mut())
++            && let Some(result) =
++                crate::larastan::config::type_from_text(b"array<int|string, array<mixed>|string>")
++        {
++            out.type_union = result;
++        }
++    }
+     use mago_codex::ttype::{TType, TypeRef};
+     // a callable parameter of a built-in function takes PHPStan's signature (`spl_autoload_register()`'s callback
+     // takes a `string`, not Mago's `class-string`), which a closure sent to it is typed from
+--- /dev/null
++++ b/crates/pun-analyse/src/rules/array_values.rs
+@@ -0,0 +1,97 @@
++use std::collections::BTreeMap;
++
++use mago_analyzer::plugin::context::{InvocationInfo, ProviderContext};
++use mago_analyzer::plugin::provider::function::{FunctionReturnTypeProvider, FunctionTarget};
++use mago_analyzer::plugin::provider::{Provider, ProviderMeta};
++use mago_codex::ttype::atomic::TAtomic;
++use mago_codex::ttype::atomic::array::TArray;
++use mago_codex::ttype::atomic::array::key::ArrayKey;
++use mago_codex::ttype::atomic::array::list::TList;
++use mago_codex::ttype::combine_union_types;
++use mago_codex::ttype::combiner::CombinerOptions;
++use mago_codex::ttype::get_empty_keyed_array;
++use mago_codex::ttype::union::TUnion;
++
++static META: ProviderMeta = ProviderMeta::new(
++    "pun-array-values",
++    "pun",
++    "PHPStan's array_values() of a constant array",
++);
++
++/// ArrayValuesFunctionDynamicReturnTypeExtension through ConstantArrayType::getValuesArray(): the values of a
++/// constant array are a constant list of them (`array_values(['a' => 1, 'b' => 2])` is `array{1, 2}`), and a
++/// constant list is returned as it is (`array{0: X, 1?: Y}`). A general array keeps the stub's `list<V>`.
++pub(super) struct ArrayValues;
++
++impl Provider for ArrayValues {
++    fn meta() -> &'static ProviderMeta {
++        &META
++    }
++}
++
++impl FunctionReturnTypeProvider for ArrayValues {
++    fn targets() -> FunctionTarget {
++        FunctionTarget::Exact(b"array_values")
++    }
++
++    fn get_return_type(
++        &self,
++        context: &ProviderContext<'_, '_, '_>,
++        invocation: &InvocationInfo<'_, '_, '_>,
++    ) -> Option<TUnion> {
++        let array = context.get_expression_type(invocation.get_argument(0, &[b"array"])?)?;
++        let [TAtomic::Array(array)] = array.types.as_ref() else {
++            return None;
++        };
++        let (values, keyed_list): (Vec<(bool, TUnion)>, bool) = match array {
++            TArray::List(list) if list.element_type.is_never() => {
++                return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(list.clone()))));
++            }
++            TArray::Keyed(keyed) if keyed.parameters.is_none() => match keyed.known_items.as_ref() {
++                Some(items) => (
++                    items.values().cloned().collect(),
++                    items.keys().enumerate().all(
++                        |(index, key)| matches!(key, ArrayKey::Integer(i) if *i == index as i64),
++                    ),
++                ),
++                None => (Vec::new(), false),
++            },
++            _ => return None,
++        };
++        if values.is_empty() {
++            return Some(get_empty_keyed_array());
++        }
++        // a shape keyed 0, 1, … in order with its optional entries last is a list, returned as it is
++        if keyed_list && !values.windows(2).any(|pair| pair[0].0 && !pair[1].0) {
++            return Some(TUnion::from_atomic(TAtomic::Array(TArray::List(
++                TList::from_known_elements(values.into_iter().enumerate().collect()),
++            ))));
++        }
++        // an optional entry moves the later values down: each position takes the values that can land on it, and
++        // is optional when it can be left past the last set entry
++        let count = values.len();
++        let mut elements = BTreeMap::new();
++        let mut max = 0;
++        for index in 0..count {
++            if max < count && values[max].0 {
++                max += 1;
++                while max < count && values[max].0 {
++                    max += 1;
++                }
++            }
++            if index == max {
++                elements.insert(index, (false, values[index].1.clone()));
++            } else {
++                let last = max.min(count - 1);
++                let value = values[index + 1..=last].iter().fold(values[index].1.clone(), |value, (_, other)| {
++                    combine_union_types(&value, other, context.codebase(), CombinerOptions::default())
++                });
++                elements.insert(index, (max >= count, value));
++            }
++            max += 1;
++        }
++        Some(TUnion::from_atomic(TAtomic::Array(TArray::List(
++            TList::from_known_elements(elements),
++        ))))
++    }
++}
+--- a/crates/pun-analyse/src/rules/return_types.rs
++++ b/crates/pun-analyse/src/rules/return_types.rs
+@@ -84,6 +84,7 @@
+     registry.register_function_provider(builtins);
+     registry.register_method_provider(ClosureMethods(file.contents.to_vec()));
+     registry.register_function_provider(super::array_keys::ArrayKeys);
++    registry.register_function_provider(super::array_values::ArrayValues);
+     registry.register_function_provider(super::array_chunk::ArrayChunk);
+     registry.register_function_provider(super::array_fill::ArrayFill);
+     registry.register_function_provider(super::proc_open::ProcOpen);
+--- a/crates/pun-analyse/src/rules/mod.rs
++++ b/crates/pun-analyse/src/rules/mod.rs
+@@ -6,6 +6,7 @@
+ mod array_keys;
+ mod array_merge;
+ mod array_sum;
++mod array_values;
+ mod arrays;
+ mod assert_tags;
+ mod assign;
+--- /dev/null
++++ b/crates/pun-analyse/tests/array_values.rs
+@@ -0,0 +1,32 @@
++use std::path::Path;
++
++use pun_analyse::{Project, run};
++use serde_json::Value;
++
++// ArrayValuesFunctionDynamicReturnTypeExtension through ConstantArrayType::getValuesArray(): a constant array's values
++// are a constant list (an optional entry moves the later values down), a constant list is returned as it is, and a
++// general array keeps `list<V>`. PHPStan 2.3.1's errors on values.php at level 0.
++#[test]
++fn constant_arrays_keep_their_values_in_order() {
++    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/array-values");
++    let got: Vec<_> = run(&Project::new(vec![root.join("values.php")], Vec::new()))
++        .unwrap()
++        .into_iter()
++        .map(|e| (e.line, e.identifier, e.message))
++        .collect();
++    let expected: Value =
++        serde_json::from_slice(&std::fs::read(root.join("expected-phpstan.json")).unwrap()).unwrap();
++    let want: Vec<_> = expected["files"]["values.php"]["messages"]
++        .as_array()
++        .unwrap()
++        .iter()
++        .map(|e| {
++            (
++                e["line"].as_i64().unwrap(),
++                e["identifier"].as_str().unwrap().to_string(),
++                e["message"].as_str().unwrap().to_string(),
++            )
++        })
++        .collect();
++    assert_eq!(got, want);
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/larastan-types/root/tests/Type/data/pun-raw-accessor-collections.php
+@@ -0,0 +1,34 @@
++<?php
++
++declare(strict_types=1);
++
++namespace PunRawAccessorCollections;
++
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Collection;
++
++/**
++ * @property Collection<string, Centre>|Centre[] $centres
++ */
++class Organisation extends Model
++{
++    /**
++     * @param mixed $value
++     */
++    public function getCentresAttribute($value): Collection
++    {
++        throw new \LogicException();
++    }
++}
++
++class Centre
++{
++}
++
++function asserted(Organisation $organisation): void
++{
++    $centres = $organisation->centres->toArray();
++    \PHPStan\Testing\assertType('array<mixed>', $centres);
++    $centres['spa'] = ['id' => 'spa'];
++    \PHPStan\Testing\assertType("non-empty-array<mixed>&hasOffsetValue('spa', array{id: 'spa'})", $centres);
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/larastan-types/Type/PunRawAccessorCollectionsTest.json
+@@ -0,0 +1,28 @@
++{
++    "test": "Type/PunRawAccessorCollectionsTest",
++    "configs": [
++        "tests/Type/data/config-with-migrations.neon"
++    ],
++    "cases": [
++        {
++            "file": "tests/Type/data/pun-raw-accessor-collections.php",
++            "declares": [
++                "punrawaccessorcollections\\organisation",
++                "punrawaccessorcollections\\centre",
++                "punrawaccessorcollections\\asserted"
++            ],
++            "asserts": [
++                31,
++                33
++            ],
++            "errors": [
++                {
++                    "line": 18,
++                    "identifier": "missingType.generics",
++                    "message": "Method PunRawAccessorCollections\\Organisation::getCentresAttribute() return type with generic class Illuminate\\Support\\Collection does not specify its types: TKey, TValue",
++                    "tip": null
++                }
++            ]
++        }
++    ]
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/array-values/phpstan.neon
+@@ -0,0 +1,3 @@
++parameters:
++    level: 0
++    paths: [values.php]
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/array-values/expected-phpstan.json
+@@ -0,0 +1,68 @@
++{
++  "totals": {
++    "errors": 0,
++    "file_errors": 9
++  },
++  "files": {
++    "values.php": {
++      "errors": 9,
++      "messages": [
++        {
++          "message": "Dumped type: array{1, 'x'}",
++          "line": 16,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: array{true, null}",
++          "line": 17,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: array{0: int, 1?: string}",
++          "line": 18,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: list{0: int|string, 1?: float|string, 2?: float}",
++          "line": 19,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: array{0: int, 1?: string}",
++          "line": 20,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: array{0: array{a: 1}, 1?: array{a: 2}}",
++          "line": 21,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: array{}",
++          "line": 22,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: list<int>",
++          "line": 23,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: list<int>",
++          "line": 24,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        }
++      ]
++    }
++  },
++  "errors": []
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/array-values/values.php
+@@ -0,0 +1,25 @@
++<?php
++
++namespace ArrayValues;
++
++use function PHPStan\dumpType;
++
++/**
++ * @param array{a: int, b?: string} $optionalLast
++ * @param array{a?: int, b: string, c?: float} $optionalFirst
++ * @param array{0: int, 1?: string} $list
++ * @param array<string, int> $general
++ * @param list<int> $generalList
++ */
++function shapes(array $optionalLast, array $optionalFirst, array $list, array $general, array $generalList, bool $b): void
++{
++    dumpType(array_values(['b' => 1, 'a' => 'x']));
++    dumpType(array_values([3 => true, 7 => null]));
++    dumpType(array_values($optionalLast));
++    dumpType(array_values($optionalFirst));
++    dumpType(array_values($list));
++    dumpType(array_values(array_filter([['a' => 1], $b ? ['a' => 2] : null])));
++    dumpType(array_values([]));
++    dumpType(array_values($general));
++    dumpType(array_values($generalList));
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/parse-str-result/result.php
+@@ -0,0 +1,18 @@
++<?php
++
++namespace ParseStrResult;
++
++use function PHPStan\dumpType;
++
++class Payment
++{
++    public int $amount = 0;
++}
++
++function parsed(string $query, Payment $payment): void
++{
++    parse_str($query, $result);
++    dumpType($result);
++    dumpType($result['amount']);
++    $payment->amount = $result['amount'];
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/parse-str-result/expected-phpstan.json
+@@ -0,0 +1,32 @@
++{
++  "totals": {
++    "errors": 0,
++    "file_errors": 3
++  },
++  "files": {
++    "result.php": {
++      "errors": 3,
++      "messages": [
++        {
++          "message": "Dumped type: array<int|string, array<mixed>|string>",
++          "line": 15,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Dumped type: array<mixed>|string",
++          "line": 16,
++          "ignorable": false,
++          "identifier": "phpstan.dumpType"
++        },
++        {
++          "message": "Property ParseStrResult\\Payment::$amount (int) does not accept array<mixed>|string.",
++          "line": 17,
++          "ignorable": true,
++          "identifier": "assign.propertyType"
++        }
++      ]
++    }
++  },
++  "errors": []
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/parse_str_result.rs
+@@ -0,0 +1,33 @@
++use std::path::Path;
++
++use pun_analyse::{Project, run};
++use serde_json::Value;
++
++// stubs/core.stub's `@param-out array<int|string, array<mixed>|string> $result` of parse_str(), over Mago's stub's
++// string keys and values nested two deep. PHPStan 2.3.1's errors on result.php at level 3.
++#[test]
++fn parse_str_result_takes_phpstan_param_out() {
++    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/parse-str-result");
++    let mut project = Project::new(vec![root.join("result.php")], Vec::new());
++    project.level = 3;
++    let got: Vec<_> = run(&project)
++        .unwrap()
++        .into_iter()
++        .map(|e| (e.line, e.identifier, e.message))
++        .collect();
++    let expected: Value =
++        serde_json::from_slice(&std::fs::read(root.join("expected-phpstan.json")).unwrap()).unwrap();
++    let want: Vec<_> = expected["files"]["result.php"]["messages"]
++        .as_array()
++        .unwrap()
++        .iter()
++        .map(|e| {
++            (
++                e["line"].as_i64().unwrap(),
++                e["identifier"].as_str().unwrap().to_string(),
++                e["message"].as_str().unwrap().to_string(),
++            )
++        })
++        .collect();
++    assert_eq!(got, want);
++}
+--- a/crates/pun-analyse/tests/larastan_types.rs
++++ b/crates/pun-analyse/tests/larastan_types.rs
+@@ -210,6 +210,9 @@
+ //! Type/PunUnionRelationPropertiesTest.json (a relation property read on a union of models only one of which has the
+ //! relation: the union's property is the member's) has its assertions and error from PHPStan 2.3.1 with Larastan 3.13.0
+ //! at level 8 in a Laravel 13 app.
++//! Type/PunRawAccessorCollectionsTest.json (a legacy accessor typed with a raw generic `Collection`: its trait method
++//! `toArray()` reads the class's template bounds, `array<mixed>`, not its unresolved `TKey`) has its assertions and
++//! error from PHPStan 2.3.1 with Larastan 3.13.0 at level 8 in a Laravel 13.44.1 app.
+ 
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::path::{Path, PathBuf};
+--- a/crates/pun-analyse/tests/main.rs
++++ b/crates/pun-analyse/tests/main.rs
+@@ -20,6 +20,7 @@
+ mod array_rand;
+ mod array_slice;
+ mod array_sum;
++mod array_values;
+ mod arrow_void_return;
+ mod assignment_derived_conditions;
+ mod assignment_error_values;
+@@ -221,6 +222,7 @@
+ mod parameter_native_clamp;
+ mod params_branch_contracts;
+ mod parent_defaults;
++mod parse_str_result;
+ mod parser;
+ mod pest_expectations;
+ mod phpdoc_iterable_unions;

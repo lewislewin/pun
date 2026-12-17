@@ -122,6 +122,7 @@ impl Method<'_> {
                             .to_string(),
                         reflected_name: name.to_string(),
                         class_args: None,
+                        static_class: None,
                     });
                 }
                 v

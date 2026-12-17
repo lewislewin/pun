@@ -1,0 +1,534 @@
+--- a/crates/pun-analyse/src/laravel/mod.rs
++++ b/crates/pun-analyse/src/laravel/mod.rs
+@@ -908,6 +908,37 @@
+     matches!(atomic, TAtomic::Object(TObject::Named(n)) if n.name.as_bytes().eq_ignore_ascii_case(class.as_bytes()))
+ }
+ 
++/// The declared type of `object`'s property `dollar` (`$name`): its native property when the scope can read it,
++/// else its `@property` tag, expanded as [ModelAttributes::property] expands it.
++fn declared_property_type(
++    codebase: &CodebaseMetadata,
++    object: &TNamedObject,
++    dollar: &str,
++    readable: bool,
++) -> Option<TUnion> {
++    let class = object.name.as_bytes();
++    let mut ty = if readable {
++        codebase.get_property_type(class, dollar.as_bytes())?.clone()
++    } else {
++        let declaring = codebase
++            .get_class_like(class)?
++            .magic_property_ids
++            .get(&Word::new(dollar.as_bytes()))?;
++        (codebase.get_magic_property(declaring.as_bytes(), dollar.as_bytes())?)
++            .type_metadata
++            .as_ref()?
++            .type_union
++            .clone()
++    };
++    let options = TypeExpansionOptions {
++        self_class: Some(codebase.get_class_like(class)?.name),
++        static_class_type: StaticClassType::Object(TObject::Named(object.clone())),
++        ..Default::default()
++    };
++    expand_union(codebase, &mut ty, &options);
++    Some(ty)
++}
++
+ struct ModelAttributes {
+     models: std::sync::Arc<Models>,
+ }
+@@ -1152,10 +1183,26 @@
+         let (mut short_circuits, mut properties, mut non_nullable) = (false, 0, 0);
+         // The `@property` tag types an accessor replaced: the analyzer remembers the fetch as the tag's type
+         let mut replaced_tags = Vec::new();
+-        let objects = (object_type.types.iter())
++        // TemplateType::getProperty() reads the property on the template's bound (`T of BasketItem|Other`)
++        let mut atoms: Vec<&TAtomic> = Vec::new();
++        let mut templated = false;
++        let mut stack: Vec<&TAtomic> = object_type.types.iter().rev().collect();
++        while let Some(atomic) = stack.pop() {
++            match atomic {
++                TAtomic::GenericParameter(p) if p.intersection_types.is_none() => {
++                    templated = true;
++                    stack.extend(p.constraint.types.iter().rev());
++                }
++                _ => atoms.push(atomic),
++            }
++        }
++        let objects = (atoms.iter())
+             .filter(|a| matches!(a, TAtomic::Object(_)))
+             .count();
+-        for atomic in object_type.types.iter() {
++        // Whether a member read the property through an accessor, and whether another member's declared
++        // property was typed here so the union could be built
++        let (mut via_accessor, mut via_declared) = (false, false);
++        for atomic in atoms {
+             let ty = match atomic {
+                 TAtomic::Null if nullsafe => {
+                     short_circuits = true;
+@@ -1235,6 +1282,7 @@
+                             {
+                                 replaced_tags.push(tag.type_union.clone());
+                             }
++                            via_accessor = true;
+                             ty
+                         }
+                         Some(ty) if !declared => ty.clone(),
+@@ -1275,6 +1323,16 @@
+                                 None => return Ok(()),
+                             }
+                         }
++                        // UnionType::getProperty(): beside a member read through its accessor, a member's declared
++                        // property (native or `@property`) joins the union with its own type
++                        _ if objects > 1
++                            && declared
++                            && let Some(ty) =
++                                declared_property_type(context.codebase(), n, &dollar, readable) =>
++                        {
++                            via_declared = true;
++                            ty
++                        }
+                         _ => return Ok(()),
+                     }
+                 }
+@@ -1284,9 +1342,16 @@
+             non_nullable += usize::from(!ty.is_nullable());
+             types.push(ty);
+         }
++        // The analyzer's own reading stands for a template's bound and a union of declared properties unless a
++        // member's accessor changed it
++        if (templated || via_declared) && !via_accessor {
++            return Ok(());
++        }
+         let mut ty = match types.len() {
+             0 => return Ok(()),
+             1 => types.pop().unwrap_or_else(get_mixed),
++            // TypeCombinator::union(): `mixed` absorbs the other members
++            _ if types.iter().any(TUnion::is_mixed) => get_mixed(),
+             _ => TUnion::from_vec(
+                 types
+                     .into_iter()
+--- a/crates/pun-analyse/src/rules/dead_code/conditions.rs
++++ b/crates/pun-analyse/src/rules/dead_code/conditions.rs
+@@ -2199,7 +2199,7 @@
+ /// `class-string`, `mixed` or `string` subject, with or without `null`. Others, such as array tuples or templates, PHPStan
+ /// narrows arm by arm in ways this rule doesn't follow. A `class-string<Foo>` is left out too: `$foo::class` is typed so
+ /// without the `literal-string` PHPStan gives it (`(class-string<Foo>&literal-string)`), so it would be described
+-/// differently.
++/// differently; [object_class_fetch] adds it back where the arms name only its classes.
+ fn uncomparable_reported(t: &Type) -> bool {
+     match t {
+         Type::Union(ts) => ts.iter().all(uncomparable_reported),
+@@ -2208,6 +2208,63 @@
+     }
+ }
+ 
++/// A match on `$object::class` whose arms name only the receiver's classes, none of them final: PHPStan types the fetch
++/// `class-string<Foo>&literal-string` (GenericClassStringType with AccessoryLiteralStringType), and an arm's
++/// `Foo::class` removes nothing from it, as GenericClassStringType::tryRemove() removes a class name only from a final
++/// class's. The subject, with the `literal-string` the analyzer leaves out, is what remains after the arms.
++fn object_class_fetch(c: &Checker, m: &Match, subject: &Type) -> Option<Type> {
++    let Expression::Access(Access::ClassConstant(fetch)) = unparen(m.expression) else {
++        return None;
++    };
++    let ClassLikeConstantSelector::Identifier(constant) = &fetch.constant else {
++        return None;
++    };
++    if !constant.value.eq_ignore_ascii_case(b"class")
++        || !matches!(unparen(fetch.class), Expression::Variable(Variable::Direct(_)))
++    {
++        return None;
++    }
++    let members = match subject {
++        Type::Union(ts) => ts.clone(),
++        t => vec![t.clone()],
++    };
++    let mut classes = Vec::new();
++    for member in &members {
++        let Type::ClassString(Some(object)) = member else {
++            return None;
++        };
++        let Type::Object(name, arguments, _) = object.as_ref() else {
++            return None;
++        };
++        let k = c.codebase.get_class_like(name.as_bytes())?;
++        if !arguments.is_empty() || k.flags.is_final() || k.kind != SymbolKind::Class {
++            return None;
++        }
++        classes.push(name.clone());
++    }
++    for arm in m.arms.iter() {
++        let MatchArm::Expression(arm) = arm else {
++            return None;
++        };
++        for cond in &arm.conditions {
++            let Some(Type::ConstString(value)) = c.phpstan_type(cond) else {
++                return None;
++            };
++            if !classes.iter().any(|n| n.as_bytes().eq_ignore_ascii_case(&value)) {
++                return None;
++            }
++        }
++    }
++    let mut literal: Vec<Type> = (members.into_iter())
++        .map(|t| Type::Intersection(vec![t, Type::Accessory(Accessory::LiteralString)]))
++        .collect();
++    Some(if literal.len() == 1 {
++        literal.remove(0)
++    } else {
++        Type::Union(literal)
++    })
++}
++
+ pub(in super::super) fn match_expression(c: &mut Checker, m: &Match) {
+     if !c.conditions_checked() {
+         return;
+@@ -2215,11 +2272,15 @@
+     let Some(mut remaining) = c.phpstan_type(m.expression).map(void_null) else {
+         return;
+     };
++    let object_classes = object_class_fetch(c, m, &remaining);
++    if let Some(literal) = &object_classes {
++        remaining = literal.clone();
++    }
+     // MatchExpressionRule reports the subject's type at the end of a match without a default arm whatever it is: one
+     // whose arms can't be compared here, as `class-string|null` against `Basket::class`, loses only the values an arm
+     // names
+-    let comparable = c.subtractable(&remaining);
+-    if !comparable && !uncomparable_reported(&remaining) {
++    let comparable = object_classes.is_none() && c.subtractable(&remaining);
++    if !comparable && !uncomparable_reported(&remaining) && object_classes.is_none() {
+         return;
+     }
+     if let expanded @ Type::EnumCase(..) = c.expand_enums(remaining.clone()) {
+@@ -2242,7 +2303,7 @@
+                 continue;
+             };
+             let subject = remaining.clone();
+-            if single(&value) {
++            if single(&value) && object_classes.is_none() {
+                 remaining = c.remove(remaining, &value);
+             }
+             if !comparable {
+--- /dev/null
++++ b/crates/pun-analyse/tests/never_offset_reads.rs
+@@ -0,0 +1,30 @@
++use std::path::Path;
++
++use pun_analyse::{Project, run};
++use serde_json::Value;
++
++// ArrayType::getOffsetValueType(): a `never` offset, the key of a `foreach` over a by-reference capture known to be
++// empty, reads the array's value type, so `$leaves[$ordinal] ?? null` is nullable and `?->` on it is no
++// `nullsafe.neverNull`: PHPStan 2.3.1's errors on reads.php at level 6
++#[test]
++fn a_never_offset_reads_the_array_value_type() {
++    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/never-offset-reads");
++    let oracle: Value =
++        serde_json::from_slice(&std::fs::read(root.join("expected-phpstan.json")).unwrap())
++            .unwrap();
++    let want: Vec<_> = (oracle["errors"].as_array().unwrap().iter())
++        .map(|e| {
++            (
++                e["line"].as_i64().unwrap(),
++                e["identifier"].as_str().unwrap().to_owned(),
++                e["message"].as_str().unwrap().to_owned(),
++            )
++        })
++        .collect();
++    let mut project = Project::new(vec![root.join("reads.php")], Vec::new());
++    project.level = 6;
++    let got: Vec<_> = (run(&project).unwrap().into_iter())
++        .map(|e| (e.line, e.identifier, e.message))
++        .collect();
++    assert_eq!(got, want);
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/never-offset-reads/reads.php
+@@ -0,0 +1,43 @@
++<?php
++
++namespace NeverOffsetReads;
++
++final class Leaf
++{
++    public function deactivate(): void {}
++}
++
++/**
++ * @param array<int, Leaf> $leaves
++ * @param never $never
++ */
++function read(array $leaves, $never): void
++{
++    \PHPStan\dumpType($leaves[$never]);
++    \PHPStan\dumpType($leaves[$never] ?? null);
++    ($leaves[$never] ?? null)?->deactivate();
++}
++
++/**
++ * @param list<int> $ids
++ */
++function capture(array $ids): \Closure
++{
++    $leafByOrdinal = [];
++    foreach ($ids as $id) {
++        $leafByOrdinal[$id] = new Leaf();
++    }
++    $admitted = [];
++
++    $read = function () use ($leafByOrdinal, &$admitted): void {
++        foreach ($admitted as $ordinal => $entry) {
++            ($leafByOrdinal[$ordinal] ?? null)?->deactivate();
++            $leaf = $leafByOrdinal[$ordinal] ?? null;
++            $leaf?->deactivate();
++        }
++    };
++
++    $admitted[1] = 'x';
++
++    return $read;
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/never-offset-reads/expected-phpstan.json
+@@ -0,0 +1,23 @@
++{
++ "level": 6,
++ "errors": [
++  {
++   "line": 16,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: NeverOffsetReads\\Leaf",
++   "tip": null
++  },
++  {
++   "line": 17,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: NeverOffsetReads\\Leaf|null",
++   "tip": null
++  },
++  {
++   "line": 33,
++   "identifier": "foreach.emptyArray",
++   "message": "Empty array passed to foreach.",
++   "tip": null
++  }
++ ]
++}
+--- a/crates/pun-analyse/tests/fixtures/unhandled-match-subjects/types.php
++++ b/crates/pun-analyse/tests/fixtures/unhandled-match-subjects/types.php
+@@ -50,3 +50,22 @@
+         default => 'other',
+     };
+ }
++
++class Charge {}
++
++class Credit {}
++
++function openClassName(Charge|Credit $charge): int
++{
++    return match ($charge::class) {
++        Charge::class => 1,
++        Credit::class => 2,
++    };
++}
++
++function oneOpenClassName(Charge $charge): int
++{
++    return match ($charge::class) {
++        Charge::class => 1,
++    };
++}
+--- a/crates/pun-analyse/tests/fixtures/unhandled-match-subjects/expected-phpstan.json
++++ b/crates/pun-analyse/tests/fixtures/unhandled-match-subjects/expected-phpstan.json
+@@ -1,11 +1,11 @@
+ {
+   "totals": {
+     "errors": 0,
+-    "file_errors": 3
++    "file_errors": 5
+   },
+   "files": {
+     "types.php": {
+-      "errors": 3,
++      "errors": 5,
+       "messages": [
+         {
+           "message": "Match expression does not handle remaining values: class-string|null",
+@@ -24,6 +24,18 @@
+           "line": 30,
+           "ignorable": true,
+           "identifier": "match.unhandled"
++        },
++        {
++          "message": "Match expression does not handle remaining values: (class-string<UnhandledMatchSubjects\\Charge>&literal-string)|(class-string<UnhandledMatchSubjects\\Credit>&literal-string)",
++          "line": 60,
++          "ignorable": true,
++          "identifier": "match.unhandled"
++        },
++        {
++          "message": "Match expression does not handle remaining value: class-string<UnhandledMatchSubjects\\Charge>&literal-string",
++          "line": 68,
++          "ignorable": true,
++          "identifier": "match.unhandled"
+         }
+       ]
+     }
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/larastan-types/root/tests/Type/data/pun-union-accessor-properties.php
+@@ -0,0 +1,44 @@
++<?php
++
++namespace PunUnionAccessorProperties;
++
++use Illuminate\Database\Eloquent\Model;
++
++use function PHPStan\Testing\assertType;
++
++/**
++ * @property string $price
++ * @property string $code
++ */
++final class Item extends Model
++{
++    public function getPriceAttribute(mixed $value): mixed
++    {
++        return $value;
++    }
++}
++
++/**
++ * @property string $price
++ * @property string $code
++ */
++final class PackageItem extends Model {}
++
++/**
++ * @template T of Item|PackageItem
++ */
++final class Helper
++{
++    /**
++     * @param T $templated
++     */
++    public function read(Item|PackageItem $either, Item $item, PackageItem $packageItem, $templated): void
++    {
++        assertType('mixed', $item->price);
++        assertType('string', $packageItem->price);
++        assertType('mixed', $either->price);
++        assertType('mixed', $templated->price);
++        assertType('string', $either->code);
++        assertType('string', $templated->code);
++    }
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/larastan-types/Type/PunUnionAccessorPropertiesTest.json
+@@ -0,0 +1,25 @@
++{
++    "test": "Type/PunUnionAccessorPropertiesTest",
++    "configs": [
++        "tests/Type/data/config-with-migrations.neon"
++    ],
++    "cases": [
++        {
++            "file": "tests/Type/data/pun-union-accessor-properties.php",
++            "declares": [
++                "pununionaccessorproperties\\item",
++                "pununionaccessorproperties\\packageitem",
++                "pununionaccessorproperties\\helper"
++            ],
++            "asserts": [
++                37,
++                38,
++                39,
++                40,
++                41,
++                42
++            ],
++            "errors": []
++        }
++    ]
++}
+--- a/crates/pun-analyse/tests/larastan_types.rs
++++ b/crates/pun-analyse/tests/larastan_types.rs
+@@ -210,6 +210,9 @@
+ //! Type/PunUnionRelationPropertiesTest.json (a relation property read on a union of models only one of which has the
+ //! relation: the union's property is the member's) has its assertions and error from PHPStan 2.3.1 with Larastan 3.13.0
+ //! at level 8 in a Laravel 13 app.
++//! Type/PunUnionAccessorPropertiesTest.json (a property one model of a union, or of a template's bound, reads through an
++//! untyped accessor and the other through its `@property` tag: the union's property is `mixed`) has its assertions from
++//! PHPStan 2.3.1 with Larastan 3.13.0 at level 8 in a Laravel 13.44.1 app.
+ 
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::path::{Path, PathBuf};
+--- a/crates/pun-analyse/tests/main.rs
++++ b/crates/pun-analyse/tests/main.rs
+@@ -204,6 +204,7 @@
+ mod nested_shape_aliases;
+ mod never_calls;
+ mod never_identity;
++mod never_offset_reads;
+ mod nsrt;
+ mod nullsafe_call_provenance;
+ mod nullsafe_empty;
+--- a/crates/pun-analyse/tests/unhandled_match_subjects.rs
++++ b/crates/pun-analyse/tests/unhandled_match_subjects.rs
+@@ -4,7 +4,8 @@
+ use serde_json::Value;
+ 
+ /// A match without a default arm is reported with what its subject has left whatever the subject's type
+-/// (MatchExpressionRule): `class-string|null` and `mixed` keep their type, losing only the values an arm names.
++/// (MatchExpressionRule): `class-string|null` and `mixed` keep their type, losing only the values an arm names, and
++/// `$charge::class` keeps its `class-string<Charge>&literal-string` when the class isn't final (PHPStan 2.3.1).
+ #[test]
+ fn unhandled_match_reports_subjects_its_arms_cannot_narrow() {
+     let root =
+@@ -30,6 +31,6 @@
+             )
+         })
+         .collect();
+-    assert_eq!(want.len(), 3);
++    assert_eq!(want.len(), 5);
+     assert_eq!(got, want);
+ }
+--- a/third_party/mago-analyzer/src/utils/expression/array.rs
++++ b/third_party/mago-analyzer/src/utils/expression/array.rs
+@@ -191,6 +191,36 @@
+         None => access_span,
+     };
+ 
++    // Pun: ArrayType::getOffsetValueType() and ConstantArrayType::getOffsetValueType() read a `never` offset (the key of
++    // a `foreach` over an array known to be empty) as any key: the array's value type, not `never`. In `isset()` and
++    // `??` a general array's offset may still be missing. A list's (AccessoryArrayListType) is not read this way.
++    if index_type.is_never()
++        && !array_like_type.is_never()
++        && !in_assignment
++        && assign_value_type.is_none()
++        && array_like_type.types.iter().all(|atomic| matches!(atomic, TAtomic::Array(TArray::Keyed(_))))
++    {
++        let mut value = get_never();
++        let mut open = false;
++        for atomic in array_like_type.types.iter() {
++            let TAtomic::Array(array @ TArray::Keyed(keyed)) = atomic else {
++                continue;
++            };
++            open |= keyed.parameters.is_some();
++            value = add_union_type(
++                value,
++                &mago_codex::ttype::get_array_value_parameter(array, context.codebase),
++                context.codebase,
++                CombinerOptions::default(),
++            );
++        }
++        if !value.is_never() {
++            value.set_possibly_undefined(open && block_context.flags.inside_isset(), None);
++
++            return value;
++        }
++    }
++
+     if array_like_type.is_never() || index_type.is_never() {
+         let mut never = get_never();
+         if array_like_type.possibly_undefined() {

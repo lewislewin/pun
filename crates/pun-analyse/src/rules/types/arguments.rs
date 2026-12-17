@@ -85,12 +85,24 @@ pub(in super::super) fn declared_types(c: &Checker, acceptor: &Acceptor) -> Vec<
 
 fn return_type(c: &Checker, acceptor: &Acceptor) -> Option<Type> {
     let (f, declaring) = acceptor.user(c)?;
-    let name = &acceptor.callee.as_ref()?.reflected_name;
+    let callee = acceptor.callee.as_ref()?;
+    let name = &callee.reflected_name;
     // `static<TKey, TMapValue>` in the PHPDoc looks its class up, which needs the class table: without it the return
     // type reads as an error type, so neither the template nor the unresolvable return type check saw its templates
-    Some(declared::with_classes(c, || {
-        declared::codex_return_type(c, f, declaring, name)
-    }))
+    let ret = declared::with_classes(c, || declared::codex_return_type(c, f, declaring, name));
+    Some(match &callee.static_class {
+        Some(class) => plain_static(&ret, class),
+        None => ret,
+    })
+}
+
+/// GenericStaticType::changeBaseClass() onto a class with no templates: `static<TMakeKey, TMakeValue>` called as
+/// `PeriodCollection::make()` is `static(PeriodCollection)`, so the method's templates are not in its return type.
+fn plain_static(t: &Type, class: &str) -> Type {
+    match t {
+        Type::Static(_, args) if !args.is_empty() => Type::Static(class.to_string(), vec![]),
+        _ => t.traverse(&|i| plain_static(i, class)),
+    }
 }
 
 /// The return type with the receiver's arguments for the declaring class's templates, as the
@@ -424,6 +436,10 @@ fn unresolvable_templates(c: &Checker, acceptor: &Acceptor, inference: &Inferenc
         })
     }
     let ret = declared::with_classes(c, || {
+        // The receiver's arguments fill the declaring class's templates first, as the ResolvedFunctionVariant
+        // PHPStan reads the templates from has them: `static<TKey, TValue|TConcatValue>` on a `Collection<int, mixed>`
+        // is `static<int, mixed>`, which keeps no TConcatValue to report
+        let ret = with_class_args(acceptor, &ret);
         let ret = resolve(&ret, &|t| match t {
             Type::Template(tt) if is_callees(tt) => resolved_to(tt).filter(|r| *r != Type::Error),
             _ => None,

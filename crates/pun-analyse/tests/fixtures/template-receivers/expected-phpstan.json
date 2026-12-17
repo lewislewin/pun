@@ -1,0 +1,35 @@
+{
+  "level": 6,
+  "errors": [
+    {
+      "line": 61,
+      "identifier": "missingType.generics",
+      "message": "Function TemplateReceivers\\calls() has parameter $raw with generic class TemplateReceivers\\Box but does not specify its types: TKey, TValue",
+      "tip": null
+    },
+    {
+      "line": 64,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type TConcatValue in call to method TemplateReceivers\\Box<int,string>::concat()",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    },
+    {
+      "line": 68,
+      "identifier": "phpstan.dumpType",
+      "message": "Dumped type: *ERROR*",
+      "tip": null
+    },
+    {
+      "line": 69,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type T in call to function TemplateReceivers\\wrap",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    },
+    {
+      "line": 70,
+      "identifier": "argument.templateType",
+      "message": "Unable to resolve the template type T in call to function TemplateReceivers\\wrap",
+      "tip": "See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type"
+    }
+  ]
+}

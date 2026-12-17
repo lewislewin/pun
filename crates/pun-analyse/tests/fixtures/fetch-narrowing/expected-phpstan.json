@@ -1,0 +1,144 @@
+{
+ "general": [],
+ "errors": [
+  {
+   "file": "fetches.php",
+   "line": 52,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Customer::$email.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 52,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Customer::$first_name.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 60,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$one.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 60,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$two.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 63,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$one.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 63,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$two.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 64,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$one.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 64,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$two.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 67,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$three.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 78,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$other.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 79,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$nope.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 80,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$set.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 81,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$gone.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 81,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$gone.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 83,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$missing.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 89,
+   "identifier": "method.notFound",
+   "message": "Call to an undefined method FetchNarrowing\\Tool::title()."
+  },
+  {
+   "file": "fetches.php",
+   "line": 99,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$missing.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 101,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$other.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 109,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$eq.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  },
+  {
+   "file": "fetches.php",
+   "line": 110,
+   "identifier": "property.notFound",
+   "message": "Access to an undefined property FetchNarrowing\\Holder::$eq.",
+   "tip": "Learn more: https://phpstan.org/blog/solving-phpstan-access-to-undefined-property"
+  }
+ ]
+}

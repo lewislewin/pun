@@ -5378,3 +5378,12 @@ docblocks, which sets the flag `false`; `pun analyse` keeps the default.
 `crates/pun-lint/tests/rector/RecastingRemovalRector/Oracle/disjunction_native_scope.php.inc` covers it against
 Rector 2.9.2, with a direct guard and an early return on `||` as the controls.
 `crates/pun-analyse/tests/disjunction_holders.rs` checks the PHPDoc scope against PHPStan 2.3.5.
+
+## A property of a plain `object` reads as ErrorType
+
+`expression/access/property_access.rs` reads `$o->name` as ErrorType when every type of `$o` is a plain `object`,
+the fetch is not nullsafe, and it is not inside `isset()`, `empty()` or the left of `??`. PHPStan's
+PropertyFetchHandler finds no property reflection on ObjectWithoutClassType and gives ErrorType, so a call it is
+passed to cannot infer a template from it (`expect($o->requests)` reports TValue). Mago's ambiguous path read it as
+`mixed`. `crates/pun-analyse/tests/template_receivers.rs` covers it against PHPStan 2.3.1, with a `??` and an
+`isset()` read as the controls.

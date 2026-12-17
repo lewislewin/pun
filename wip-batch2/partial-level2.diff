@@ -1,0 +1,295 @@
+--- a/crates/pun-analyse/src/codebase.rs
++++ b/crates/pun-analyse/src/codebase.rs
+@@ -1141,7 +1141,29 @@
+         },
+     );
+     let (scanned, mut sources, mut used_aliases, mut api) = scanned?;
++    // PHPStan finds a function a vendored file declares before the stubs, unless PHP itself has the function, and
++    // NativeFunctionReflectionProvider keeps the vendor's unless its path names a polyfill: Laravel's `defer()` wins
++    // over Swoole's, Mockery's `array_is_list()` doesn't. Mago keeps every built-in one. Pun takes the extensions
++    // php-src bundles for the ones PHP has.
++    let bundled: HashSet<FileId> = (PHP_SRC_STUBS.iter())
++        .map(|name| FileId::new(format!("mago_prelude_extensions/{name}.php").as_bytes()))
++        .collect();
+     for chunk in scanned {
++        let vendored: Vec<_> = (chunk.function_likes.iter())
++            .filter(|(key, f)| {
++                f.kind.is_function()
++                    && !f.flags.is_user_defined()
++                    && !f.flags.is_patch()
++                    && (metadata.function_likes.get(key)).is_some_and(|b| {
++                        b.flags.is_built_in() && !bundled.contains(&b.span.file_id)
++                    })
++                    && names_polyfill(&sources, f.span.file_id) == Some(false)
++            })
++            .map(|(key, _)| *key)
++            .collect();
++        for key in vendored {
++            metadata.function_likes.remove(&key);
++        }
+         metadata.extend(chunk);
+     }
+     if !used_aliases.is_empty() {
+@@ -1216,6 +1238,85 @@
+     Ok((metadata, sources))
+ }
+ 
++/// Mago's stubs of the extensions php-src bundles (`mago_prelude_extensions/<name>.php`).
++const PHP_SRC_STUBS: &[&str] = &[
++    "bcmath",
++    "bz2",
++    "calendar",
++    "com",
++    "core",
++    "ctype",
++    "curl",
++    "date",
++    "dba",
++    "dom",
++    "enchant",
++    "exif",
++    "ffi",
++    "fileinfo",
++    "filter",
++    "filter_exceptions",
++    "ftp",
++    "gd",
++    "gettext",
++    "gmp",
++    "hash",
++    "iconv",
++    "intl",
++    "json",
++    "ldap",
++    "libsodium",
++    "libxml",
++    "mbstring",
++    "mysqli",
++    "opcache",
++    "openssl",
++    "openssl_tls",
++    "pcntl",
++    "pcre",
++    "pdo",
++    "pgsql",
++    "phar",
++    "posix",
++    "pspell",
++    "random",
++    "readline",
++    "reflection",
++    "session",
++    "shmop",
++    "simple-xml",
++    "snmp",
++    "snmp_enums",
++    "soap",
++    "sockets",
++    "sodium",
++    "spl",
++    "sqlite3",
++    "standard",
++    "sysvmsg",
++    "sysvsem",
++    "sysvshm",
++    "tidy",
++    "tokenizer",
++    "uri",
++    "xml",
++    "xmlreader",
++    "xmlwriter",
++    "xsl",
++    "zip",
++    "zlib",
++];
++
++/// Whether a scanned file's path names a polyfill, as NativeFunctionReflectionProvider checks it.
++fn names_polyfill(sources: &Sources, file: FileId) -> Option<bool> {
++    let file = &sources.scanned.get(&file)?.file;
++    let path = match &file.path {
++        Some(path) => path.to_string_lossy().into_owned(),
++        None => String::from_utf8_lossy(&file.name).into_owned(),
++    };
++    Some(path.to_ascii_lowercase().contains("polyfill"))
++}
++
+ fn ancestor_stub_docs(metadata: &mut CodebaseMetadata) {
+     use mago_codex::misc::GenericParent;
+     use mago_codex::ttype::template::{TemplateResult, inferred_type_replacer};
+--- /dev/null
++++ b/crates/pun-analyse/tests/vendor_functions_over_stubs.rs
+@@ -0,0 +1,34 @@
++use std::path::Path;
++
++use pun_analyse::{Project, run};
++use serde_json::Value;
++
++// A function a vendored file declares wins over the stub of an extension PHP doesn't have (Laravel's `defer()` over
++// Swoole's, here `go()`), unless its path names a polyfill (`swoole_version()`) or PHP has the function
++// (`array_is_list()`, `str_contains()`): PHPStan 2.3's errors on src/Greeter.php at level 6 after
++// `composer dump-autoload`
++#[test]
++fn vendored_functions_win_over_stubs_of_extensions_php_lacks() {
++    let root =
++        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/vendor-functions-over-stubs");
++    let oracle: Value =
++        serde_json::from_slice(&std::fs::read(root.join("expected-phpstan.json")).unwrap())
++            .unwrap();
++    let want: Vec<_> = (oracle["errors"].as_array().unwrap().iter())
++        .map(|e| {
++            (
++                e["line"].as_i64().unwrap(),
++                e["identifier"].as_str().unwrap().to_owned(),
++                e["message"].as_str().unwrap().to_owned(),
++            )
++        })
++        .collect();
++    let mut params = pun_phpstan::Array::new();
++    params.set("level".into(), pun_phpstan::Value::Int(6));
++    let mut project = Project::from_config(&root, &params);
++    project.analysed = vec![root.join("src/Greeter.php")];
++    let got: Vec<_> = (run(&project).unwrap().into_iter())
++        .map(|e| (e.line, e.identifier, e.message))
++        .collect();
++    assert_eq!(got, want);
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/src/Greeter.php
+@@ -0,0 +1,22 @@
++<?php
++
++declare(strict_types=1);
++
++namespace App;
++
++final class Greeter
++{
++    /**
++     * @param array<mixed> $list
++     */
++    public function run(array $list, string $text): void
++    {
++        \PHPStan\dumpType(go());
++        \PHPStan\dumpType(go('world', 2));
++        go(fn () => 1);
++        \PHPStan\dumpType(swoole_version());
++        swoole_version(1);
++        \PHPStan\dumpType(array_is_list($list));
++        \PHPStan\dumpType(str_contains($text, 'b'));
++    }
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/composer.json
+@@ -0,0 +1,4 @@
++{
++    "require": {"acme/helpers": "*", "acme/polyfill-swoole": "*"},
++    "autoload": {"psr-4": {"App\\": "src/"}}
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/expected-phpstan.json
+@@ -0,0 +1,40 @@
++{
++ "level": 6,
++ "errors": [
++  {
++   "line": 14,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: string"
++  },
++  {
++   "line": 15,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: string"
++  },
++  {
++   "line": 16,
++   "identifier": "argument.type",
++   "message": "Parameter #1 $name of function go expects string|null, Closure given."
++  },
++  {
++   "line": 17,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: string"
++  },
++  {
++   "line": 18,
++   "identifier": "arguments.count",
++   "message": "Function swoole_version invoked with 1 parameter, 0 required."
++  },
++  {
++   "line": 19,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: bool"
++  },
++  {
++   "line": 20,
++   "identifier": "phpstan.dumpType",
++   "message": "Dumped type: bool"
++  }
++ ]
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/vendor/acme/helpers/src/helpers.php
+@@ -0,0 +1,22 @@
++<?php
++
++if (! function_exists('go')) {
++    function go(?string $name = null, int $times = 1): string
++    {
++        return str_repeat($name ?? '', $times);
++    }
++}
++
++if (! function_exists('array_is_list')) {
++    function array_is_list(array $array, bool $strict): bool
++    {
++        return $strict;
++    }
++}
++
++if (! function_exists('str_contains')) {
++    function str_contains(string $haystack, string $needle, bool $strict): bool
++    {
++        return $strict;
++    }
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/vendor/acme/helpers/composer.json
+@@ -0,0 +1 @@
++{"name": "acme/helpers", "autoload": {"files": ["src/helpers.php"]}}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/vendor/acme/polyfill-swoole/composer.json
+@@ -0,0 +1 @@
++{"name": "acme/polyfill-swoole", "autoload": {"files": ["bootstrap.php"]}}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/vendor/acme/polyfill-swoole/bootstrap.php
+@@ -0,0 +1,15 @@
++<?php
++
++if (! function_exists('swoole_version')) {
++    function swoole_version(int $part): int
++    {
++        return $part;
++    }
++}
++
++if (! function_exists('str_contains')) {
++    function str_contains(string $haystack, string $needle): bool
++    {
++        return false;
++    }
++}
+--- /dev/null
++++ b/crates/pun-analyse/tests/fixtures/vendor-functions-over-stubs/vendor/composer/installed.json
+@@ -0,0 +1,4 @@
++{"packages": [
++    {"name": "acme/helpers", "version": "1.0.0", "version_normalized": "1.0.0.0", "type": "library", "install-path": "../acme/helpers", "autoload": {"files": ["src/helpers.php"]}},
++    {"name": "acme/polyfill-swoole", "version": "1.0.0", "version_normalized": "1.0.0.0", "type": "library", "install-path": "../acme/polyfill-swoole", "autoload": {"files": ["bootstrap.php"]}}
++], "dev": false, "dev-package-names": []}
+--- a/crates/pun-analyse/tests/main.rs
++++ b/crates/pun-analyse/tests/main.rs
+@@ -308,3 +308,4 @@
+ mod var_tag_missing_types;
+ mod variable_names;
+ mod variables;
++mod vendor_functions_over_stubs;

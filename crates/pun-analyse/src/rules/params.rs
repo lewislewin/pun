@@ -36,6 +36,9 @@ pub(super) struct UserCallee {
     /// The declaring class's template scope (`class Foo`), its template names and the receiver's arguments for them,
     /// when the method is called on an object type.
     pub class_args: Option<(String, Vec<String>, Vec<Type>)>,
+    /// The class a `Foo::method()` call names, when it has no templates of its own and is not the declaring class:
+    /// GenericStaticType::changeBaseClass() reads a `static<...>` return type as its plain `static`.
+    pub static_class: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -164,6 +167,7 @@ impl Acceptor {
                 name: f.name.to_string(),
                 reflected_name: f.name.to_string(),
                 class_args: None,
+                static_class: None,
             }),
         }
     }

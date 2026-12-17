@@ -298,6 +298,14 @@ impl<'ast, 'arena> MutWalker<'ast, 'arena, ()> for Checker<'_, 'arena> {
         statements::standalone_throw(self, s);
         dead_code::statement(self, s);
     }
+    fn walk_out_statement_expression(
+        &mut self,
+        s: &'ast ExpressionStatement<'arena>,
+        (): &mut (),
+    ) {
+        let asserted = self.statement_assertions(s.expression);
+        self.guards.extend(asserted);
+    }
     fn walk_in_clone(&mut self, k: &'ast Clone<'arena>, (): &mut ()) {
         types::clone(self, k);
     }

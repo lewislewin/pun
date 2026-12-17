@@ -1,7 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use mago_codex::assertion::Assertion;
 use mago_codex::metadata::class_like::ClassLikeMetadata;
+use mago_codex::ttype::atomic::TAtomic;
 use mago_codex::symbol::SymbolKind;
 use mago_span::{HasSpan, Span};
 use mago_syntax::cst::*;
@@ -89,6 +91,7 @@ pub(super) fn truthy(
     let mut guards = truthy_of(expr, var, resolve, function);
     if !compound(expr) {
         super::property_access::narrowed(expr, true, resolve, &mut guards);
+        super::property_access::nullsafe_truthy(expr, &mut guards);
         constant_narrowed(expr, true, resolve, function, &mut guards);
     }
     guards
@@ -607,6 +610,11 @@ pub(super) fn method_receiver(
         Expression::Variable(Variable::Direct(v)) => {
             return Some(String::from_utf8_lossy(v.name).into_owned());
         }
+        // MethodExistsTypeSpecifyingExtension specifies whatever expression it is given, a property fetch on a
+        // variable (`method_exists($this->tool, 'name')`) as much as the variable
+        Expression::Access(Access::Property(_)) => {
+            return super::property_access::object_key(e);
+        }
         _ => constant_string(e, resolve)?,
     };
     Some(receiver.trim_start_matches('\\').to_ascii_lowercase())
@@ -748,6 +756,73 @@ impl<'arena> Checker<'_, 'arena> {
             &|id| self.guard_function_name(id),
         );
         guards.extend(super::include_file::guards(self, e, true));
+        guards
+    }
+
+    /// What an expression statement narrows for the statements after it: the condition of assert()
+    /// (NodeScopeResolver), and the arguments of a method whose `@phpstan-assert` tags TypeSpecifier applies. An
+    /// asserted `true` or `false` narrows by the argument's truthiness, any other type specifies the argument.
+    pub(super) fn statement_assertions(&self, e: &Expression<'arena>) -> Vec<Guard> {
+        let (method, args) = match super::types::flow::unparen(e) {
+            Expression::Call(Call::Function(call)) => {
+                let Expression::Identifier(id) = call.function else {
+                    return Vec::new();
+                };
+                if !self
+                    .written_or_resolved(id)
+                    .trim_start_matches('\\')
+                    .eq_ignore_ascii_case("assert")
+                {
+                    return Vec::new();
+                }
+                return (call.argument_list.arguments.first())
+                    .map_or_else(Vec::new, |a| self.truthy(a.value()));
+            }
+            Expression::Call(Call::Method(call)) => (
+                self.method_target(call.object, &call.method),
+                &call.argument_list,
+            ),
+            Expression::Call(Call::StaticMethod(call)) => (
+                self.method_target(call.class, &call.method),
+                &call.argument_list,
+            ),
+            _ => return Vec::new(),
+        };
+        let Some(Method::User { f, .. }) = method else {
+            return Vec::new();
+        };
+        let mut guards = Vec::new();
+        for (name, assertions) in &f.assertions {
+            let Some(i) = f.parameters.iter().position(|p| p.get_name().0 == *name) else {
+                continue;
+            };
+            let Some(arg) = args
+                .arguments
+                .iter()
+                .enumerate()
+                .find_map(|(j, a)| match a {
+                    Argument::Positional(a) if j == i => Some(a.value),
+                    Argument::Named(a) if name.as_bytes()[1..] == *a.name.value => Some(a.value),
+                    _ => None,
+                })
+            else {
+                continue;
+            };
+            for assertion in assertions {
+                match assertion {
+                    Assertion::IsType(TAtomic::Scalar(s)) if s.is_true() => {
+                        guards.extend(self.truthy(arg));
+                    }
+                    Assertion::IsType(TAtomic::Scalar(s)) if s.is_false() => {
+                        guards.extend(self.falsy(arg));
+                    }
+                    Assertion::IsType(_) | Assertion::IsNotType(_) => {
+                        guards.extend(super::property_access::fetch_guard(arg));
+                    }
+                    _ => {}
+                }
+            }
+        }
         guards
     }
 

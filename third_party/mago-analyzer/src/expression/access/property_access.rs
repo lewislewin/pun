@@ -8,6 +8,7 @@ use mago_codex::metadata::class_like::ClassLikeMetadata;
 use mago_codex::ttype::add_optional_union_type;
 use mago_codex::ttype::add_union_type;
 use mago_codex::ttype::atomic::TAtomic;
+use mago_codex::ttype::atomic::object::TObject;
 use mago_codex::ttype::combiner::CombinerOptions;
 use mago_codex::ttype::expander::StaticClassType;
 use mago_codex::ttype::expander::TypeExpansionOptions;
@@ -238,6 +239,18 @@ where
             && !resolution_result.has_ambiguous_path
             && !resolution_result.encountered_mixed
             && !block_context.flags.inside_isset()
+        {
+            resulting_expression_type = Some(get_error());
+        }
+
+        // Pun: a plain `object` has no property reflection to give either: PropertyFetchHandler reads its property as
+        // ErrorType, outside isset() and `??`
+        if no_properties
+            && !is_null_safe
+            && !block_context.flags.inside_isset()
+            && artifacts.get_expression_type(object).is_some_and(|t| {
+                !t.types.is_empty() && t.types.iter().all(|a| matches!(a, TAtomic::Object(TObject::Any)))
+            })
         {
             resulting_expression_type = Some(get_error());
         }

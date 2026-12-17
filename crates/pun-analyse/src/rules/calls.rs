@@ -646,8 +646,18 @@ pub(super) fn check_static_method<'arena>(
     {
         let receiver =
             pun_phpstan::types::Type::Object(super::declared::original_name(class), vec![], false);
+        // GenericStaticType::changeBaseClass(): a class with no templates of its own (`PeriodCollection::make()`) turns
+        // the declaring class's `static<TMakeKey, TMakeValue>` into its plain `static`, which keeps no templates
+        let static_class = (!method
+            .declaring_name()
+            .eq_ignore_ascii_case(&super::declared::original_name(class))
+            && super::declared::class_templates(c, class).is_empty())
+        .then(|| super::declared::original_name(class));
         super::declared::with_classes(c, || {
             for v in &mut variants.all {
+                if let Some(callee) = v.callee.as_mut() {
+                    callee.static_class = static_class.clone();
+                }
                 for i in 0..v.names.len() {
                     let Some(declared) = super::types::declared_type(c, v, i) else {
                         continue;
