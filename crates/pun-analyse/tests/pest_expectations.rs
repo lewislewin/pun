@@ -9,7 +9,11 @@ use serde_json::Value;
 // expectations.php against the real Pest classes (pest.stub.php copies the parts it calls).
 #[test]
 fn expectation_types() {
-    assert_matches_oracle("pest-expectation-types", "expectations.php", "expected-phpstan.json");
+    assert_matches_oracle(
+        "pest-expectation-types",
+        "expectations.php",
+        "expected-phpstan.json",
+    );
 }
 
 // WithDatasetClosureNodeVisitor and WithClosureThisTypeExtension: the closures inside a `with()` argument of a
@@ -29,10 +33,11 @@ fn bare_test_function() {
 }
 
 fn assert_matches_oracle(fixture: &str, file: &str, expected: &str) {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(fixture);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(fixture);
     let oracle: Value =
-        serde_json::from_slice(&std::fs::read(root.join(expected)).unwrap())
-            .unwrap();
+        serde_json::from_slice(&std::fs::read(root.join(expected)).unwrap()).unwrap();
     let want: Vec<_> = (oracle["errors"].as_array().unwrap().iter())
         .map(|e| {
             (

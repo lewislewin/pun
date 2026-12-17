@@ -478,7 +478,9 @@ impl FunctionReturnTypeProvider for BareTest {
             && !this.possibly_undefined()
             && !this.types.is_empty()
             && this.types.iter().all(|t| match t {
-                TAtomic::Object(TObject::Named(n)) => context.is_instance_of(n.name.as_bytes(), TEST_CASE.as_bytes()),
+                TAtomic::Object(TObject::Named(n)) => {
+                    context.is_instance_of(n.name.as_bytes(), TEST_CASE.as_bytes())
+                }
                 _ => false,
             })
         {
@@ -514,7 +516,11 @@ fn dataset_calls(program: &Program<'_>) -> HashSet<Span> {
             let Expression::Identifier(id) = f.function else {
                 return;
             };
-            let name = id.value().rsplit(|b| *b == b'\\').next().unwrap_or_default();
+            let name = id
+                .value()
+                .rsplit(|b| *b == b'\\')
+                .next()
+                .unwrap_or_default();
             if name == b"test" || name == b"it" {
                 self.0.insert(call.span());
             }
@@ -728,7 +734,10 @@ impl crate::AnalyseExtension for Pest {
         names: &ResolvedNames<'_>,
     ) {
         let test_case = self.test_case(codebase, file, program, names);
-        registry.register_closure_this_provider(ClosureThis(test_case.this_type(), dataset_calls(program)));
+        registry.register_closure_this_provider(ClosureThis(
+            test_case.this_type(),
+            dataset_calls(program),
+        ));
         if test_case.class_bound {
             registry.register_function_provider(BareTest(test_case.this_type()));
         }
